@@ -161,7 +161,7 @@ export default function Login({ actions, recovery, linkError, onRecoveryDone }) 
               <PasswordInput value={password2} onChange={setPassword2} auto="new-password" />
             </Field>
             <Field icon={Icon.key} label={t('shopCode')}>
-              <input inputMode="numeric" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.replace(/\D/g, '') })} maxLength={6} required />
+              <input inputMode="numeric" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.replace(/\D/g, '') })} maxLength={12} required />
             </Field>
           </>
         )}

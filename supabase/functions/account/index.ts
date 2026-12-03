@@ -5,6 +5,9 @@
 //   forgot       - email a password-reset link to the email behind a username
 //   set_password - owner (or anyone with the Users permission) sets a new password for someone
 //   set_email    - same people change the email behind someone's username
+//   device_register / device_status - a POS machine asks to be approved, and checks if it is
+// Login also checks WHERE: counter-staff roles only through an approved POS machine,
+// phone-only roles only in the phone app.
 // The secret key it uses never leaves Supabase's servers.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -34,6 +37,25 @@ const fail = (req: Request, code: string, status = 400) => reply(req, { error: c
 
 const USERNAME = /^[a-z0-9._]{3,20}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+async function sha256(text: string) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function sessionIdOf(jwt: string) {
+  try {
+    const part = jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(part + "=".repeat((4 - part.length % 4) % 4))).session_id as string;
+  } catch { return null; }
+}
+async function endSession(accessToken: string) {
+  await fetch(`${URL}/auth/v1/logout?scope=local`, { method: "POST", headers: { apikey: ANON, Authorization: `Bearer ${accessToken}` } }).catch(() => {});
+}
+async function deviceByToken(token: string) {
+  if (!token || token.length < 32 || token.length > 200) return null;
+  const { data } = await admin.from("pos_devices").select("id, name, status, pair_code").eq("token_hash", await sha256(token)).maybeSingle();
+  return data;
+}
 
 function mask(email: string) {
   const [u, d] = email.split("@");
@@ -109,8 +131,23 @@ Deno.serve(async (req) => {
         }
         await admin.from("login_attempts").insert({ login, ok: !!session });
         if (!session) return fail(req, "WRONG_LOGIN", 401);
-        if (p!.pending) return fail(req, "PENDING", 403);
-        if (!p!.active) return fail(req, "DISABLED", 403);
+        const refuse = async (code: string) => { await endSession(session.access_token); return fail(req, code, 403); };
+        if (p!.pending) return await refuse("PENDING");
+        if (!p!.active) return await refuse("DISABLED");
+        const app = b.app === "pos" ? "pos" : "admin";
+        const { data: role } = await admin.from("roles").select("app_access, active").eq("code", p!.role).maybeSingle();
+        const access = role?.app_access ?? "both";
+        if (app === "admin" && access === "pos") return await refuse("POS_ONLY");
+        if (app === "pos") {
+          if (access === "admin") return await refuse("PHONE_ONLY");
+          const dev = await deviceByToken(String(b.device_token ?? ""));
+          if (!dev || dev.status !== "approved") return await refuse("DEVICE_NOT_APPROVED");
+          const sid = sessionIdOf(session.access_token);
+          if (!sid) return await refuse("SERVER_ERROR");
+          const { error: se } = await admin.from("pos_sessions").insert({ session_id: sid, device_id: dev.id, user_id: p!.id });
+          if (se) return await refuse("SERVER_ERROR");
+          await admin.from("pos_devices").update({ last_seen_at: new Date().toISOString(), last_user: p!.full_name }).eq("id", dev.id);
+        }
         return reply(req, { access_token: session.access_token, refresh_token: session.refresh_token });
       }
 
@@ -193,6 +230,26 @@ Deno.serve(async (req) => {
         await admin.from("profiles").update({ email, updated_at: new Date().toISOString() }).eq("id", t!.id);
         await admin.from("account_changes").insert({ by_user: me!.id, by_name: me!.full_name, target: t!.id, action: "EMAIL", detail: email });
         return reply(req, { ok: true });
+      }
+
+      // ------------------------------------------- POS machine asks to be approved
+      case "device_register": {
+        const token = String(b.device_token ?? "");
+        if (token.length < 32 || token.length > 200) return fail(req, "BAD_REQUEST");
+        const name = String(b.name ?? "").trim().slice(0, 40) || "POS";
+        const found = await deviceByToken(token);
+        if (found) return reply(req, { status: found.status, pair_code: found.pair_code, name: found.name });
+        const { count } = await admin.from("pos_devices").select("id", { count: "exact", head: true }).eq("status", "pending");
+        if ((count ?? 0) >= 20) return fail(req, "TOO_MANY_DEVICES", 429);
+        const pair_code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+        const { error } = await admin.from("pos_devices").insert({ name, token_hash: await sha256(token), pair_code });
+        if (error) throw error;
+        return reply(req, { status: "pending", pair_code, name });
+      }
+      case "device_status": {
+        const found = await deviceByToken(String(b.device_token ?? ""));
+        if (!found) return reply(req, { status: "unknown" });
+        return reply(req, { status: found.status, pair_code: found.pair_code, name: found.name });
       }
     }
     return fail(req, "BAD_REQUEST");
