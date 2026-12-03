@@ -10,3 +10,8 @@ Billing, stock, credit (udhaar) and salesman app for Jalan Flour Mills, Upper Ba
 - `tests/` → database rule tests (`run_chain.sh`) and click-through tests of the demo.
 
 Only the publishable Supabase key is in this code. Never commit the secret / service_role key.
+
+## Deploys
+Every push to `main` is built and published by Netlify automatically (about a minute).
+The repo is public on purpose: the code holds no secrets. Data safety comes from the
+database rules (row-level security + permission checks), not from hiding the code.
