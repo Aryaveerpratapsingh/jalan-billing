@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import * as api from '@api';
 import { t, errorText } from '../i18n.js';
 import { LOGO } from '../brand.js';
 import { SHOP } from '../config.js';
 import { APP_VERSION } from '../offline.js';
+import { IS_POS, IS_ALL } from '../appmode.js';
+import { deviceName, setDeviceName } from '../posdevice.js';
 
 // Small line icons (drawn here so nothing loads from the internet)
 const Icon = {
@@ -46,6 +48,7 @@ function PasswordInput({ value, onChange, auto, placeholder }) {
 
 // The branded frame shared by every screen before the app opens
 export function AuthFrame({ children, actions, cardKey }) {
+  const appKey = IS_POS ? 'appPos' : 'appAdmin';
   return (
     <div className="auth">
       <div className="auth-bg" aria-hidden="true">
@@ -59,7 +62,8 @@ export function AuthFrame({ children, actions, cardKey }) {
           <img src={LOGO} alt="Jalan" className="auth-logo" />
           <span className="auth-shine" aria-hidden="true" />
         </div>
-        <div className="auth-sub">{t('billingSystem')}</div>
+        {IS_ALL ? <div className="auth-sub">{t('billingSystem')}</div>
+          : <div className={'auth-app ' + (IS_POS ? 'pos' : 'admin')}>{IS_POS ? '🖥️' : '📱'} {t(appKey)} · {t(IS_POS ? 'appPosSub' : 'appAdminSub').split(' / ')[0]}</div>}
         <div className="auth-since">{SHOP.since} · Upper Bazar, Ranchi</div>
         {children}
       </main>
@@ -70,7 +74,7 @@ export function AuthFrame({ children, actions, cardKey }) {
 
 function Spinner() { return <span className="spin" aria-hidden="true" />; }
 
-export default function Login({ actions, recovery, linkError, onRecoveryDone }) {
+export default function Login({ actions, recovery, linkError, onRecoveryDone, onDeviceRefused }) {
   const [mode, setMode] = useState(recovery ? 'reset' : 'login');
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
@@ -86,7 +90,10 @@ export default function Login({ actions, recovery, linkError, onRecoveryDone }) 
 
   async function run(fn) {
     setBusy(true); setError(''); setDone('');
-    try { await fn(); } catch (err) { oops(errorText(err)); }
+    try { await fn(); } catch (err) {
+      if (String(err && err.message).includes('DEVICE_NOT_APPROVED') && onDeviceRefused) { onDeviceRefused(); return; }
+      oops(errorText(err));
+    }
     setBusy(false);
   }
 
@@ -206,8 +213,8 @@ export default function Login({ actions, recovery, linkError, onRecoveryDone }) 
           <div className="auth-demo">
             <div>Demo: <b>titu</b> / <b>demo1234</b> · shop code <b>482913</b></div>
             <div className="auth-demo-btns">
-              <button type="button" className="btn small" onClick={() => api.signInAs('owner')}>{t('role_owner')}</button>
-              <button type="button" className="btn small" onClick={() => api.signInAs('staff')}>{t('role_staff')}</button>
+              <button type="button" className="btn small" onClick={() => run(() => api.signInAs('owner'))}>{t('role_owner')}</button>
+              <button type="button" className="btn small" onClick={() => run(() => api.signInAs('staff'))}>{t('role_staff')}</button>
             </div>
           </div>
         )}
@@ -229,5 +236,65 @@ export function Splash() {
       <div className="splash-bar"><span /></div>
       <div className="splash-text">{SHOP.since} · Upper Bazar, Ranchi</div>
     </div>
+  );
+}
+
+// POS only: a new counter machine must be approved by the owner before anyone can log in on it
+export function PosPairing({ actions, onApproved }) {
+  const [state, setState] = useState({ status: 'checking' });
+  const [name, setName] = useState(deviceName());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function check() {
+    try {
+      const s = await api.deviceStatus();
+      setState(s);
+      if (s.status === 'approved') onApproved();
+    } catch (e) { setError(errorText(e)); setState((x) => (x.status === 'checking' ? { status: 'unknown' } : x)); }
+  }
+  useEffect(() => { check(); }, []);
+  useEffect(() => {
+    if (state.status !== 'pending') return undefined;
+    const id = setInterval(check, 5000);
+    return () => clearInterval(id);
+  }, [state.status]);
+
+  async function register(e) {
+    e.preventDefault();
+    setBusy(true); setError('');
+    try { setDeviceName(name.trim()); setState(await api.deviceRegister(name.trim())); } catch (err) { setError(errorText(err)); }
+    setBusy(false);
+  }
+
+  return (
+    <AuthFrame actions={actions} cardKey={'pair-' + state.status} title="appPos">
+      <div className="auth-form">
+        <h1 className="auth-h">{t('pairTitle')}</h1>
+        {state.status === 'checking' && <div className="pair-wait"><span className="spin dark" /> {t('loading')}</div>}
+        {state.status === 'unknown' && (
+          <form onSubmit={register} className="auth-form">
+            <Field icon={Icon.id} label={t('pairNameLabel')} hint={t('pairNameHint')}>
+              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required autoFocus />
+            </Field>
+            <button className="auth-btn" disabled={busy || !name.trim()}>{busy ? <Spinner /> : null}<span>{t('pairStart')}</span></button>
+          </form>
+        )}
+        {state.status === 'pending' && (
+          <>
+            <div className="pair-label">{t('pairCodeIs')}</div>
+            <div className="pair-code">{String(state.pair_code).replace(/(\d{3})(\d{3})/, '$1 $2')}</div>
+            <div className="muted small center">{t('thisMachine')}: <b>{state.name}</b></div>
+            <p className="auth-p">{t('pairSteps')}</p>
+            <div className="pair-wait"><span className="pulse-dot" /> {t('pairWaiting')}</div>
+            {api.isDemo && api.demoApproveThisDevice && (
+              <button type="button" className="btn small" onClick={async () => { await api.demoApproveThisDevice(); check(); }}>{t('pairDemoApprove')}</button>
+            )}
+          </>
+        )}
+        {state.status === 'revoked' && <p className="auth-error">{t('pairRevoked')}</p>}
+        {error && <p className="auth-error">{error}</p>}
+      </div>
+    </AuthFrame>
   );
 }

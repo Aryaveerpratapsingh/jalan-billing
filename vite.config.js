@@ -19,6 +19,13 @@ export default defineConfig(({ mode }) => {
       // Older Android web engines (POS machines) understand this level of JavaScript
       target: 'es2018',
       outDir: demo ? 'dist-demo' : 'dist',
+      // Real build: two pages. "/" = Jalan Admin (phones), "/pos/" = Jalan POS (counter)
+      rollupOptions: demo ? undefined : {
+        input: {
+          admin: fileURLToPath(new URL('./index.html', import.meta.url)),
+          pos: fileURLToPath(new URL('./pos/index.html', import.meta.url)),
+        },
+      },
     },
   };
 });

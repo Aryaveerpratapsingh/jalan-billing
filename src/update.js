@@ -9,7 +9,8 @@ export async function newVersionLive() {
   const mine = currentScript();
   if (!mine || !navigator.onLine) return false;
   try {
-    const r = await fetch('/index.html?check=' + Date.now(), { cache: 'no-store' });
+    const page = location.pathname.startsWith('/pos') ? '/pos/index.html' : '/index.html';
+    const r = await fetch(page + '?check=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) return false;
     const html = await r.text();
     const m = html.match(/<script[^>]+type="module"[^>]+src="([^"]+)"/) || html.match(/<script[^>]+src="([^"]+\/assets\/[^"]+)"/);

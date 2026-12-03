@@ -9,10 +9,11 @@ import Salesmen from './manage/Salesmen.jsx';
 import Settings from './manage/Settings.jsx';
 import Backup from './manage/Backup.jsx';
 import Users from './manage/Users.jsx';
+import Devices from './manage/Devices.jsx';
 
 // Manage area, one section at a time. Each section shows only if the role has its permission.
 const SECTIONS = [
-  ['alertsTab', Alerts], ['usersTab', Users], ['productsRates', Products], ['schemes', Schemes], ['customers', People],
+  ['alertsTab', Alerts], ['usersTab', Users], ['devicesTab', Devices], ['productsRates', Products], ['schemes', Schemes], ['customers', People],
   ['salesmen', Salesmen], ['settingsTab', Settings], ['backupTab', Backup],
 ];
 

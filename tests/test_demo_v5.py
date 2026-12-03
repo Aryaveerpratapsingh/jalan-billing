@@ -65,7 +65,7 @@ async def main():
         await login('titu', 'demo1234')
         await pg.wait_for_selector('.topbar')
         check('welcome toast after login', await pg.locator('.hello-toast').count() == 1)
-        tabs = await pg.locator('.tab').all_inner_texts()
+        tabs = await pg.locator('.tab .tab-full').all_inner_texts()
         check('owner sees Manage tab', any('Manage' in x for x in tabs), tabs)
         await pg.screenshot(path='/tmp/shots/v5_first_screen.png')
         await pg.locator('.tab', has_text='Manage').click()
@@ -95,7 +95,7 @@ async def main():
         # my account
         await pg.locator('.who-btn').click()
         acct = await pg.locator('.modal').inner_text()
-        check('my account shows username and role', '@titu' in acct and 'Owner / मालिक' in acct, acct[:200])
+        check('my account shows username and role', '@titu' in acct and 'Admin (full control) / एडमिन (पूर्ण नियंत्रण)' in acct, acct[:200])
         await pg.locator('.modal button', has_text='Close').click()
 
         # Sunil logs in: only New Bill + Bills
@@ -103,7 +103,7 @@ async def main():
         await pg.wait_for_selector('.auth-card')
         await login('sunil.k', 'sunil123')
         await pg.wait_for_selector('.topbar')
-        tabs = [x.split(' / ')[0] for x in await pg.locator('.tab').all_inner_texts()]
+        tabs = [x.split(' / ')[0] for x in await pg.locator('.tab .tab-full').all_inner_texts()]
         check('Helper sees only New Bill and Bills', tabs == ['New Bill', 'Bills'], tabs)
         check('header shows role Helper', 'Helper / सहायक' in await pg.locator('.topbar').inner_text())
 
@@ -112,7 +112,7 @@ async def main():
         await pg.wait_for_selector('.auth-card')
         await login('counter', 'demo1234')
         await pg.wait_for_selector('.topbar')
-        tabs = [x.split(' / ')[0] for x in await pg.locator('.tab').all_inner_texts()]
+        tabs = [x.split(' / ')[0] for x in await pg.locator('.tab .tab-full').all_inner_texts()]
         check('counter staff: 6 counter tabs, no Manage', 'Manage' not in tabs and len(tabs) == 6, tabs)
 
         # dark login + phone size

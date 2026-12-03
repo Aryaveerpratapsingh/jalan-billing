@@ -2,11 +2,14 @@
 // Every action goes through the database's own buttons (functions) or its
 // read/write rules, which check the role themselves.
 import { createClient } from '@supabase/supabase-js';
+import { APP, IS_POS } from './appmode.js';
+import { deviceToken } from './posdevice.js';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js';
 import { setTypes } from './types.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true },
+  // The POS keeps its login apart from the Admin app, even on the same machine
+  auth: { persistSession: true, autoRefreshToken: true, ...(IS_POS ? { storageKey: 'jalan-pos-auth' } : {}) },
 });
 
 function check({ data, error }) {
@@ -60,10 +63,25 @@ async function accountCall(body, withLogin) {
   return j;
 }
 export async function signIn(login, password) {
-  const j = await accountCall({ action: 'login', login, password });
+  const body = { action: 'login', login, password, app: APP };
+  if (IS_POS) body.device_token = deviceToken();
+  const j = await accountCall(body);
   const { error } = await sb.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token });
   if (error) throw error;
 }
+// POS machine pairing
+export async function deviceRegister(name) {
+  return accountCall({ action: 'device_register', device_token: deviceToken(), name });
+}
+export async function deviceStatus() {
+  return accountCall({ action: 'device_status', device_token: deviceToken() });
+}
+export async function listDevices() { return check(await sb.rpc('list_devices')); }
+export async function setDevice(id, status, name) { check(await sb.rpc('set_device', { p_id: id, p_status: status, p_name: name || null })); }
+// Owner home + reports
+export async function dashboard(date) { return check(await sb.rpc('dashboard', { p_date: date || null })); }
+export async function salesReport(from, to) { return check(await sb.rpc('sales_report', { p_from: from, p_to: to })); }
+
 export async function signUp(fields) { await accountCall({ action: 'signup', ...fields }); }
 export async function forgotPassword(login) {
   return accountCall({ action: 'forgot', login, origin: window.location.origin });
@@ -93,10 +111,10 @@ export async function updateUser(id, fullName, username, phone) {
 export async function adminSetPassword(id, password) { await accountCall({ action: 'set_password', user_id: id, password }, true); }
 export async function adminSetEmail(id, email) { await accountCall({ action: 'set_email', user_id: id, email }, true); }
 export async function listRoles() {
-  return check(await sb.from('roles').select('code, name, name_hi, permissions, is_system, active, sort_order').order('sort_order').order('name'));
+  return check(await sb.from('roles').select('code, name, name_hi, permissions, is_system, active, sort_order, app_access').order('sort_order').order('name'));
 }
-export async function saveRole(code, name, nameHi, permissions, active) {
-  return check(await sb.rpc('save_role', { p_code: code || '', p_name: name, p_name_hi: nameHi, p_permissions: permissions, p_active: active }));
+export async function saveRole(code, name, nameHi, permissions, active, appAccess) {
+  return check(await sb.rpc('save_role', { p_code: code || '', p_name: name, p_name_hi: nameHi, p_permissions: permissions, p_active: active, p_app_access: appAccess || 'both' }));
 }
 export async function listAccountChanges() {
   return check(await sb.from('account_changes').select('at, by_name, target, action, detail').order('id', { ascending: false }).limit(50));

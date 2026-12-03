@@ -5,7 +5,15 @@
 [build.environment]
   NODE_VERSION = "20"
 
-# One-page app: every address opens index.html
+# Two apps: /pos/... opens the POS page, everything else opens the Admin page
+[[redirects]]
+  from = "/pos"
+  to = "/pos/"
+  status = 301
+[[redirects]]
+  from = "/pos/*"
+  to = "/pos/index.html"
+  status = 200
 [[redirects]]
   from = "/*"
   to = "/index.html"

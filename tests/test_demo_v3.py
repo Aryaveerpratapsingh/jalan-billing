@@ -31,7 +31,7 @@ async def run(width, height, tag):
         check(f'[{tag}] pack text has its own dark colour', col == 'rgb(28, 25, 23)', col)
         paycol = await pg.eval_on_selector('.pay:not(.on)', 'e => getComputedStyle(e).color')
         check(f'[{tag}] payment button text has its own dark colour', paycol == 'rgb(28, 25, 23)', paycol)
-        tabs = await pg.locator('.tab').all_inner_texts()
+        tabs = await pg.locator('.tab .tab-full').all_inner_texts()
         check(f'[{tag}] staff has no Manage tab', not any('Manage' in x for x in tabs), tabs)
 
         # family chips

@@ -8,7 +8,10 @@ import {
   isNetworkError, saveProfile, loadProfileCache, pendingCount, syncPending, onSafetyChange,
   listOutbox, setOutbox, logError,
 } from './offline.js';
-import Login, { Splash, AuthFrame } from './screens/Login.jsx';
+import Login, { Splash, AuthFrame, PosPairing } from './screens/Login.jsx';
+import Home from './screens/Home.jsx';
+import Reports from './screens/Reports.jsx';
+import { IS_POS, IS_ALL } from './appmode.js';
 import Account from './screens/Account.jsx';
 import { can, canAny, withPermissions, roleLabel, MANAGE_SECTIONS } from './perms.js';
 import NewBill from './screens/NewBill.jsx';
@@ -20,12 +23,21 @@ import CloseDay from './screens/CloseDay.jsx';
 import Manage from './screens/Manage.jsx';
 import Help from './screens/Help.jsx';
 
-// Each tab and the permission(s) that show it
-const TAB_PERMS = [
+// Each tab and the permission(s) that show it.
+// POS (counter machine): billing work only. Admin (phones): home, bills, reports, control.
+const POS_TABS = [
   ['newBill', ['bill_new']], ['billsTab', ['bills_view']], ['creditTab', ['credit']], ['salesmanTab', ['salesman']],
-  ['stockTab', ['stock_in', 'damage']], ['closeDay', ['close_day']], ['manageTab', Object.values(MANAGE_SECTIONS)],
+  ['stockTab', ['stock_in', 'damage']], ['closeDay', ['close_day']],
 ];
+const ADMIN_TABS = [
+  ['homeTab', ['reports', 'alerts']], ['billsTab', ['bills_view']], ['reportsTab', ['reports']], ['creditTab', ['credit']],
+  ['stockTab', ['stock_in', 'damage', 'rates']], ['manageTab', Object.values(MANAGE_SECTIONS)],
+];
+const ALL_TABS = [ADMIN_TABS[0], ...POS_TABS, ...ADMIN_TABS.slice(1).filter(([k]) => !POS_TABS.some(([p]) => p === k))];
+const TAB_PERMS = IS_ALL ? ALL_TABS : IS_POS ? POS_TABS : ADMIN_TABS;
+const DEVICE_OK = 'jalan.posDeviceOk';
 const firstName = (n) => String(n || '').split(/[\s(]/)[0];
+const TAB_ICON = { homeTab: '🏠', newBill: '🧾', billsTab: '📋', reportsTab: '📊', creditTab: '💳', salesmanTab: '🛵', stockTab: '📦', closeDay: '🔒', manageTab: '⚙️' };
 
 // If a screen crashes, show a friendly message instead of a blank page
 class ErrorBoundary extends React.Component {
@@ -72,7 +84,10 @@ export default function App() {
   const [hello, setHello] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
   useEffect(() => (api.isDemo ? undefined : watchForUpdates(() => setUpdateReady(true))), []);
-  const [tab, setTab] = useState('newBill');
+  const [tab, setTab] = useState(TAB_PERMS[0][0]);
+  // POS: is this counter machine approved? (remembered, so a short internet cut doesn't block the screen)
+  const [deviceOk, setDeviceOk] = useState(() => { try { return !IS_POS || localStorage.getItem(DEVICE_OK) === '1'; } catch (e) { return !IS_POS; } });
+  const markDevice = (ok) => { try { if (ok) localStorage.setItem(DEVICE_OK, '1'); else localStorage.removeItem(DEVICE_OK); } catch (e) { /* ignore */ } setDeviceOk(ok); };
   const [theme, setThemeState] = useState(getTheme());
   const [helpOpen, setHelpOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -98,10 +113,12 @@ export default function App() {
 
   // What is their role? Works offline too (uses the copy saved at the last login check)
   useEffect(() => {
-    if (!session) { setProfile(null); setNoRole(false); setTab('newBill'); return; }
+    if (!session) { setProfile(null); setNoRole(false); setTab(TAB_PERMS[0][0]); return; }
     api.getMyProfile(session.user.id)
       .then((p) => {
-        if (!p || !p.active) { setNoRole(p && p.pending ? 'pending' : 'off'); setProfile(null); }
+        if (p && p.wrong_app && !IS_POS) { setNoRole('posOnly'); setProfile(null); }
+        else if (p && p.wrong_app && IS_POS) { markDevice(false); api.signOut(); }
+        else if (!p || !p.active) { setNoRole(p && p.pending ? 'pending' : 'off'); setProfile(null); }
         else {
           const full = withPermissions(p);
           saveProfile(session.user.id, full); setNoRole(false); setProfile(full);
@@ -152,13 +169,14 @@ export default function App() {
   if (recovery && session) {
     return <>{banner}<Login actions={authActions} recovery onRecoveryDone={() => setRecovery(false)} /></>;
   }
-  if (!session) return <>{banner}{updateBar}<Login actions={authActions} linkError={linkError} /></>;
+  if (!session && IS_POS && !deviceOk) return <>{banner}{updateBar}<PosPairing actions={authActions} onApproved={() => markDevice(true)} /></>;
+  if (!session) return <>{banner}{updateBar}<Login actions={authActions} linkError={linkError} onDeviceRefused={() => markDevice(false)} /></>;
   if (noRole) {
     return (
       <AuthFrame actions={authActions} cardKey="norole">
         <div className="auth-form">
-          <h1 className="auth-h">{noRole === 'pending' ? t('pendingTitle') : t('statusOff')}</h1>
-          <p className="auth-p">{noRole === 'pending' ? t('accountCreated') : t('notStaff')}</p>
+          <h1 className="auth-h">{noRole === 'pending' ? t('pendingTitle') : noRole === 'posOnly' ? t('appPos') : t('statusOff')}</h1>
+          <p className="auth-p">{noRole === 'pending' ? t('accountCreated') : noRole === 'posOnly' ? t('posOnlyHere') : t('notStaff')}</p>
           <button className="auth-btn" onClick={logout}>{t('logout')}</button>
         </div>
       </AuthFrame>
@@ -169,17 +187,17 @@ export default function App() {
   const TABS = TAB_PERMS.filter(([, keys]) => canAny(profile, keys)).map(([k]) => k);
   const screens = {
     newBill: NewBill, billsTab: TodayBills, creditTab: Credit, salesmanTab: Salesman,
-    stockTab: StockIn, closeDay: CloseDay, manageTab: Manage,
+    stockTab: StockIn, closeDay: CloseDay, manageTab: Manage, homeTab: Home, reportsTab: Reports,
   };
 
   return (
-    <div className="app">
+    <div className={'app ' + (IS_POS ? 'app-pos' : 'app-admin')}>
       {banner}
       {updateBar}
       <header className="topbar no-print">
         <div className="brand">
           <img src={LOGO} alt="Jalan" className="brand-logo" />
-          <span className="brand-text">{t('billingSystem')}</span>
+          <span className="brand-text">{IS_ALL ? t('billingSystem') : t(IS_POS ? 'appPos' : 'appAdmin')}</span>
         </div>
         <div className="who">
           {waiting > 0 && (
@@ -200,7 +218,10 @@ export default function App() {
 
       <nav className="tabs no-print">
         {TABS.map((k, i) => (
-          <button key={k} style={{ animationDelay: (i * 45) + 'ms' }} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{t(k)}</button>
+          <button key={k} style={{ animationDelay: (i * 45) + 'ms' }} className={'tab' + (tab === k ? ' on' : '')} aria-label={t(k)} onClick={() => setTab(k)}>
+            <span className="tab-ico">{TAB_ICON[k]}</span><span className="tab-full">{t(k)}</span>
+            <span className="tab-stack"><span>{t(k).split(' / ')[0]}</span><span>{t(k).split(' / ')[1]}</span></span>
+          </button>
         ))}
       </nav>
       {hello && <div className="hello-toast no-print">👋 {t('welcome').split(' / ')[0]}, {firstName(profile.full_name)} · {t('welcome').split(' / ')[1]}, {firstName(profile.full_name)}</div>}
@@ -210,7 +231,7 @@ export default function App() {
         <ErrorBoundary onHelp={() => setHelpOpen(true)}>
           {TABS.map((k) => {
             const Screen = screens[k];
-            return <div key={k} hidden={tab !== k}><Screen active={tab === k} profile={profile} /></div>;
+            return <div key={k} hidden={tab !== k}><Screen active={tab === k} profile={profile} goTo={setTab} /></div>;
           })}
         </ErrorBoundary>
       </main>

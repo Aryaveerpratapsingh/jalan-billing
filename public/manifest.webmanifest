@@ -1,10 +1,12 @@
 {
-  "name": "Jalan Billing",
-  "short_name": "Jalan Billing",
+  "name": "Jalan Admin",
+  "short_name": "Jalan Admin",
+  "description": "Jalan Flour Mills: sales, reports, rates and staff, for owners and managers",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "any",
+  "orientation": "portrait",
   "background_color": "#282979",
   "theme_color": "#282979",
   "icons": [

@@ -2,6 +2,7 @@
 // same rules as the real one. Nothing is saved; reloading starts fresh.
 // "Simulate no internet" (Help panel) makes every call fail like a lost connection.
 import { todayIST } from './util.js';
+import { APP, IS_POS, IS_ALL } from './appmode.js';
 import { setTypes } from './types.js';
 
 export const isDemo = true;
@@ -96,11 +97,12 @@ export function getSimulatedOffline() { return offline; }
 
 // ---------- login, users & roles (same rules as the real database) ----------
 const ALL = ['bill_new','bills_view','stock_in','damage','credit','salesman','close_day','discount_over','credit_over','cancel_bill',
-  'returns','cancel_payment','reopen_day','stock_adjust','rates','customers','schemes','salesmen_manage','settings','alerts','backup','users'];
+  'returns','cancel_payment','reopen_day','stock_adjust','rates','customers','schemes','salesmen_manage','settings','alerts','backup','users','reports','devices'];
 db.roles = [
-  { code: 'owner', name: 'Owner', name_hi: 'मालिक', permissions: ALL, is_system: true, active: true, sort_order: 1 },
-  { code: 'cma', name: 'CMA', name_hi: 'सीएमए', permissions: ALL.filter((k) => !['settings', 'users', 'reopen_day'].includes(k)), is_system: false, active: true, sort_order: 2 },
-  { code: 'staff', name: 'Counter staff', name_hi: 'काउंटर स्टाफ', permissions: ['bill_new','bills_view','stock_in','damage','credit','salesman','close_day'], is_system: false, active: true, sort_order: 3 },
+  { code: 'owner', name: 'Admin (full control)', name_hi: 'एडमिन (पूर्ण नियंत्रण)', permissions: ALL, is_system: true, active: true, sort_order: 1, app_access: 'both' },
+  { code: 'cma', name: 'CMA', name_hi: 'सीएमए', permissions: ALL.filter((k) => !['settings', 'users', 'reopen_day', 'devices'].includes(k)), is_system: false, active: true, sort_order: 2, app_access: 'both' },
+  { code: 'staff', name: 'Counter staff', name_hi: 'काउंटर स्टाफ', permissions: ['bill_new','bills_view','stock_in','damage','credit','salesman','close_day'], is_system: false, active: true, sort_order: 3, app_access: 'pos' },
+  { code: 'cashier', name: 'Cashier', name_hi: 'कैशियर', permissions: ['bill_new','bills_view','credit','close_day'], is_system: false, active: true, sort_order: 4, app_access: 'pos' },
 ];
 const ago = (h) => new Date(Date.now() - h * 36e5).toISOString();
 db.users = [
@@ -113,11 +115,17 @@ db.settings.signup_code = '482913';
 db.changes = [];
 const DEMO_PASSWORD = 'demo1234';
 const accFail = (code) => fail('ACC:' + code);
+// The demo has one pretend POS machine (when opened with ?app=pos)
+db.devices = [];
+const onPos = () => IS_ALL || (IS_POS && db.devices.some((d) => d.mine && d.status === 'approved'));
 function accessOf(u) {
   const r = db.roles.find((x) => x.code === u.role);
+  const access = r ? r.app_access || 'both' : 'both';
+  const placeOk = access !== 'pos' || onPos();
   const on = u.active && !!r && r.active;
-  return { id: u.id, username: u.username, full_name: u.full_name, email: u.email, role: u.role, role_name: r ? r.name : null,
-    role_name_hi: r ? r.name_hi : null, active: on, pending: u.pending, permissions: u.role === 'owner' ? ALL.slice() : on ? r.permissions.slice() : [] };
+  return { id: u.id, username: u.username, full_name: u.full_name, email: u.email, phone: u.phone, role: u.role, role_name: r ? r.name : null,
+    role_name_hi: r ? r.name_hi : null, app_access: access, on_pos: onPos(), wrong_app: access === 'pos' && !onPos(),
+    active: on, pending: u.pending, permissions: u.role === 'owner' ? ALL.slice() : on && placeOk ? r.permissions.slice() : [] };
 }
 function loginAs(u) { profile = accessOf(u); session = { user: { id: u.id } }; emit(); }
 const me = () => db.users.find((u) => session && u.id === session.user.id);
@@ -137,7 +145,122 @@ export function onAuthChange(cb) { listeners.add(cb); return () => listeners.del
 export function isRecovery() { return false; }
 export function onRecovery() { return () => {}; }
 export function takeLinkError() { return null; }
-export async function signInAs(role) { loginAs(db.users.find((u) => u.role === role && u.active)); }
+export async function signInAs(role) {
+  if (IS_POS && !onPos()) accFail('DEVICE_NOT_APPROVED');
+  loginAs(db.users.find((u) => u.role === role && u.active));
+}
+// ---- POS machine pairing (demo) ----
+export async function deviceRegister(name) {
+  await pause();
+  let d = db.devices.find((x) => x.mine);
+  if (!d) {
+    d = { id: db.devices.length + 1, mine: true, name: String(name || 'POS').slice(0, 40), pair_code: '381640', status: 'pending',
+          created_at: new Date().toISOString(), approved_at: null, last_seen_at: null, last_user: null };
+    db.devices.push(d);
+  }
+  return { status: d.status, pair_code: d.pair_code, name: d.name };
+}
+export async function deviceStatus() {
+  await pause();
+  const d = db.devices.find((x) => x.mine);
+  return d ? { status: d.status, pair_code: d.pair_code, name: d.name } : { status: 'unknown' };
+}
+// Demo only: stands in for the owner approving this machine from their phone
+export async function demoApproveThisDevice() {
+  const d = db.devices.find((x) => x.mine);
+  if (d) { d.status = 'approved'; d.approved_at = new Date().toISOString(); }
+}
+export async function listDevices() {
+  await pause();
+  needPerm('devices');
+  return db.devices.map(({ mine, ...d }) => ({ ...d })).sort((a, b) => (b.status === 'pending') - (a.status === 'pending'));
+}
+export async function setDevice(id, status, name) {
+  await pause();
+  needPerm('devices');
+  if (!['approved', 'revoked'].includes(status)) fail('Unknown device status');
+  const d = db.devices.find((x) => x.id === id);
+  if (!d) fail('Device not found');
+  d.status = status; if (name && name.trim()) d.name = name.trim();
+  if (status === 'approved') d.approved_at = new Date().toISOString();
+  logChange(me().id, 'DEVICE_' + status.toUpperCase(), d.name);
+  if (me()) profile = accessOf(me());
+}
+// ---- Owner home + reports (demo) ----
+const activeBills = (from, to) => db.bills.filter((b) => b.status === 'ACTIVE' && b.bill_date >= from && b.bill_date <= to);
+const sumBy = (arr, f) => round2(arr.reduce((t, x) => t + Number(f(x) || 0), 0));
+const prodName = (id) => { const p = db.products.find((x) => x.id === id); return p ? p.name + ' ' + p.pack_size : '#' + id; };
+export async function dashboard(date) {
+  await pause();
+  if (!(hasPerm('reports') || hasPerm('alerts'))) fail('Not allowed for your role: reports');
+  const d = date || todayIST();
+  const day = db.bills.filter((b) => b.bill_date === d);
+  const act = day.filter((b) => b.status === 'ACTIVE');
+  const week = [];
+  for (let k = 6; k >= 0; k--) {
+    const dd = new Date(new Date(d + 'T12:00:00Z').getTime() - k * 864e5).toISOString().slice(0, 10);
+    week.push({ date: dd, total: sumBy(activeBills(dd, dd), (b) => b.total) });
+  }
+  const top = {};
+  db.items.filter((i) => act.some((b) => b.id === i.bill_id)).forEach((i) => {
+    const k = prodName(i.product_id); top[k] = top[k] || { name: k, qty: 0, amount: 0 };
+    top[k].qty += i.qty; top[k].amount = round2(top[k].amount + i.amount);
+  });
+  const ledgers = db.customers.map((c) => ({ c, l: ledgerFor(c) }));
+  const close = db.closings[d];
+  return {
+    date: d,
+    sales: { bills: act.length, total: sumBy(act, (b) => b.total), cash: sumBy(act.filter((b) => b.payment_mode === 'CASH'), (b) => b.total),
+      upi: sumBy(act.filter((b) => b.payment_mode === 'UPI'), (b) => b.total), credit: sumBy(act.filter((b) => b.payment_mode === 'UDHAAR'), (b) => b.total),
+      discount: sumBy(act, (b) => b.discount), cancelled: day.filter((b) => b.status === 'CANCELLED').length, offline: day.filter((b) => b.offline_at).length },
+    received: sumBy(db.payments.filter((p) => p.pay_date === d && !db.paycancel[p.id]), (p) => p.amount),
+    returns: sumBy(db.returns.filter((r) => r.return_date === d), (r) => r.amount),
+    closing: close ? { expected: close.expected_cash, counted: close.counted_cash, difference: close.difference, at: close.closed_at } : null,
+    week,
+    top_products: Object.values(top).sort((a, b) => b.amount - a.amount).slice(0, 5),
+    credit_due: { total: sumBy(ledgers, (x) => Math.max(0, x.l.balance)), over_90: sumBy(ledgers, (x) => x.l.due_over_90),
+      over_limit: ledgers.filter((x) => x.c.credit_limit != null && x.l.balance > x.c.credit_limit).length },
+    low_stock: db.products.filter((p) => p.active && (db.stock[p.id] || 0) <= db.settings.low_stock_level).length,
+    salesmen_out: db.trips.filter((t) => t.trip_date === d && !db.settlements[t.id]).length,
+    pending_accounts: hasPerm('users') ? db.users.filter((u) => u.pending).length : null,
+    pending_devices: hasPerm('devices') ? db.devices.filter((x) => x.status === 'pending').length : null,
+    open_problems: db.problems.filter((x) => x.status === 'OPEN').length,
+  };
+}
+export async function salesReport(from, to) {
+  await pause();
+  needPerm('reports');
+  if (!from || !to || to < from) fail('Choose a correct date range');
+  const b = activeBills(from, to);
+  const ids = new Set(b.map((x) => x.id));
+  const items = db.items.filter((i) => ids.has(i.bill_id));
+  const group = (arr, key, val) => { const m = {}; arr.forEach((x) => { const k = key(x); m[k] = m[k] || { k, n: 0, t: 0 }; m[k].n += 1; m[k].t = round2(m[k].t + Number(val(x) || 0)); }); return Object.values(m).sort((p, q) => q.t - p.t); };
+  const byDay = group(b, (x) => x.bill_date, (x) => x.total).sort((p, q) => p.k.localeCompare(q.k));
+  const prod = {};
+  items.forEach((i) => { const k = prodName(i.product_id); prod[k] = prod[k] || { name: k, qty: 0, free: 0, amount: 0 };
+    if (i.is_free) prod[k].free += i.qty; else prod[k].qty += i.qty; prod[k].amount = round2(prod[k].amount + i.amount); });
+  const sm = {};
+  db.trips.filter((t) => t.trip_date >= from && t.trip_date <= to && db.settlements[t.id]).forEach((t) => {
+    const s2 = db.settlements[t.id]; const nm = (db.salesmen.find((x) => x.id === t.salesman_id) || {}).name || '—';
+    sm[nm] = sm[nm] || { name: nm, trips: 0, sold: 0, cash: 0, upi: 0, credit: 0, difference: 0 };
+    const o = sm[nm]; o.trips += 1; o.sold += s2.expected_value || 0; o.cash += s2.cash || 0; o.upi += s2.upi || 0; o.credit += s2.credit_amount || 0; o.difference += s2.difference || 0;
+  });
+  return {
+    from, to,
+    totals: { bills: b.length, total: sumBy(b, (x) => x.total), discount: sumBy(b, (x) => x.discount), avg_bill: b.length ? round2(sumBy(b, (x) => x.total) / b.length) : 0 },
+    cancelled: db.bills.filter((x) => x.status === 'CANCELLED' && x.bill_date >= from && x.bill_date <= to).length,
+    returns: sumBy(db.returns.filter((r) => r.return_date >= from && r.return_date <= to), (r) => r.amount),
+    received: sumBy(db.payments.filter((p) => p.pay_date >= from && p.pay_date <= to && !db.paycancel[p.id]), (p) => p.amount),
+    by_day: byDay.map((x) => ({ date: x.k, bills: x.n, total: x.t })),
+    by_mode: group(b, (x) => x.payment_mode, (x) => x.total).map((x) => ({ mode: x.k, bills: x.n, total: x.t })),
+    by_type: group(b, (x) => x.customer_type, (x) => x.total).map((x) => ({ type: x.k, bills: x.n, total: x.t })),
+    by_staff: group(b, (x) => x.billed_by_name || '—', (x) => x.total).map((x) => ({ name: x.k, bills: x.n, total: x.t })),
+    by_product: Object.values(prod).sort((p, q) => q.amount - p.amount),
+    by_customer: group(b, (x) => (x.customer_name || 'Cash customer') + '|' + x.customer_type, (x) => x.total).slice(0, 50)
+      .map((x) => ({ name: x.k.split('|')[0], type: x.k.split('|')[1], bills: x.n, total: x.t })),
+    salesmen: Object.values(sm),
+  };
+}
 export async function signIn(login, password) {
   await pause();
   const l = String(login || '').trim().toLowerCase();
@@ -145,6 +268,14 @@ export async function signIn(login, password) {
   if (!u || password !== (u.password || DEMO_PASSWORD)) accFail('WRONG_LOGIN');
   if (u.pending) accFail('PENDING');
   if (!u.active) accFail('DISABLED');
+  const r = db.roles.find((x) => x.code === u.role);
+  const access = r ? r.app_access || 'both' : 'both';
+  if (APP === 'admin' && access === 'pos') accFail('POS_ONLY');
+  if (APP === 'pos') {
+    if (access === 'admin') accFail('PHONE_ONLY');
+    if (!onPos()) accFail('DEVICE_NOT_APPROVED');
+    const d = db.devices.find((x) => x.mine); d.last_seen_at = new Date().toISOString(); d.last_user = u.full_name;
+  }
   u.last_sign_in_at = new Date().toISOString();
   loginAs(u);
 }
@@ -246,7 +377,7 @@ export async function adminSetEmail(id, email) {
   v.email = e; logChange(id, 'EMAIL', e);
 }
 export async function listRoles() { await pause(); return db.roles.map((r) => ({ ...r, permissions: r.permissions.slice() })); }
-export async function saveRole(code, name, nameHi, permissions, active) {
+export async function saveRole(code, name, nameHi, permissions, active, appAccess) {
   await pause();
   if (profile.role !== 'owner') fail('Only the owner can change roles');
   if (!String(name || '').trim()) fail('Role name is required');
@@ -254,6 +385,7 @@ export async function saveRole(code, name, nameHi, permissions, active) {
   if (c === 'owner') fail('The Owner role cannot be changed');
   const bad = (permissions || []).filter((k) => !ALL.includes(k));
   if (bad.length) fail('Unknown permission: ' + bad.join(', '));
+  if (!['pos', 'admin', 'both'].includes(appAccess || 'both')) fail('Unknown app choice');
   if (active === false && db.users.some((u) => u.role === c && (u.active || u.pending))) fail('Move everyone off this role before removing it');
   const perms = [...new Set(permissions || [])];
   let r = db.roles.find((x) => x.code === c);
@@ -261,7 +393,7 @@ export async function saveRole(code, name, nameHi, permissions, active) {
     if (!c) { c = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'role'; while (db.roles.some((x) => x.code === c)) c += '_2'; }
     r = { code: c, is_system: false, sort_order: 100 }; db.roles.push(r);
   }
-  Object.assign(r, { name: name.trim(), name_hi: String(nameHi || '').trim(), permissions: perms, active: active !== false });
+  Object.assign(r, { name: name.trim(), name_hi: String(nameHi || '').trim(), permissions: perms, active: active !== false, app_access: appAccess || 'both' });
   if (me()) profile = accessOf(me());
   return { ...r };
 }

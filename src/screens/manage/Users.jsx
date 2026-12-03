@@ -155,24 +155,25 @@ export default function Users({ active, profile }) {
               <span className="muted small">{users.filter((u) => u.role === r.code && u.active).length} 👤</span>
               {isOwner && !r.is_system && (
                 <button className="btn small" onClick={() => setRoleEdit(roleEdit && roleEdit.code === r.code ? null
-                  : { code: r.code, name: r.name, name_hi: r.name_hi, permissions: [...r.permissions] })}>{t('edit')}</button>
+                  : { code: r.code, name: r.name, name_hi: r.name_hi, permissions: [...r.permissions], app_access: r.app_access || 'both' })}>{t('edit')}</button>
               )}
             </div>
+            <div className="where-chip">{r.app_access === 'pos' ? '🖥️' : r.app_access === 'admin' ? '📱' : '🖥️📱'} {t('where_' + (r.app_access || 'both'))}</div>
             {r.is_system
               ? <div className="muted small">{t('everything')}</div>
               : <div className="perm-chips">{r.permissions.map((k) => <span key={k} className="perm-chip">{t('perm_' + k)}</span>)}</div>}
             {roleEdit && roleEdit.code === r.code && <RoleEditor value={roleEdit} onChange={setRoleEdit} busy={busy}
-              onSave={() => run(async () => { await api.saveRole(roleEdit.code, roleEdit.name, roleEdit.name_hi, roleEdit.permissions, true); setRoleEdit(null); })}
-              onRemove={() => run(async () => { await api.saveRole(roleEdit.code, roleEdit.name, roleEdit.name_hi, roleEdit.permissions, false); setRoleEdit(null); })} />}
+              onSave={() => run(async () => { await api.saveRole(roleEdit.code, roleEdit.name, roleEdit.name_hi, roleEdit.permissions, true, roleEdit.app_access); setRoleEdit(null); })}
+              onRemove={() => run(async () => { await api.saveRole(roleEdit.code, roleEdit.name, roleEdit.name_hi, roleEdit.permissions, false, roleEdit.app_access); setRoleEdit(null); })} />}
           </div>
         ))}
         {isOwner && (roleEdit && roleEdit.code === '' ? (
           <div className="role-card">
             <RoleEditor value={roleEdit} onChange={setRoleEdit} busy={busy}
-              onSave={() => run(async () => { await api.saveRole('', roleEdit.name, roleEdit.name_hi, roleEdit.permissions, true); setRoleEdit(null); })} />
+              onSave={() => run(async () => { await api.saveRole('', roleEdit.name, roleEdit.name_hi, roleEdit.permissions, true, roleEdit.app_access); setRoleEdit(null); })} />
           </div>
         ) : (
-          <button className="btn" onClick={() => setRoleEdit({ code: '', name: '', name_hi: '', permissions: ['bill_new', 'bills_view'] })}>➕ {t('newRole')}</button>
+          <button className="btn" onClick={() => setRoleEdit({ code: '', name: '', name_hi: '', permissions: ['bill_new', 'bills_view'], app_access: 'pos' })}>➕ {t('newRole')}</button>
         ))}
       </section>
 
@@ -200,6 +201,17 @@ function RoleEditor({ value, onChange, onSave, onRemove, busy }) {
       <div className="tool-grid">
         <label>{t('roleNameEn')}<input value={value.name} onChange={(e) => onChange({ ...value, name: e.target.value })} /></label>
         <label>{t('roleNameHi')}<input value={value.name_hi} onChange={(e) => onChange({ ...value, name_hi: e.target.value })} /></label>
+      </div>
+      <div className="perm-group">
+        <div className="muted small">{t('whereLogin')}</div>
+        <div className="seg">
+          {['pos', 'admin', 'both'].map((w) => (
+            <button key={w} type="button" className={'seg-btn' + ((value.app_access || 'both') === w ? ' on' : '')}
+                    onClick={() => onChange({ ...value, app_access: w })}>
+              {w === 'pos' ? '🖥️' : w === 'admin' ? '📱' : '🖥️📱'} {t('where_' + w)}
+            </button>
+          ))}
+        </div>
       </div>
       {PERM_GROUPS.map(([g, keys]) => (
         <div key={g} className="perm-group">

@@ -3,7 +3,7 @@
 export const PERM_GROUPS = [
   ['permGroupCounter', ['bill_new', 'bills_view', 'stock_in', 'damage', 'credit', 'salesman', 'close_day']],
   ['permGroupPowers', ['discount_over', 'credit_over', 'cancel_bill', 'returns', 'cancel_payment', 'reopen_day', 'stock_adjust']],
-  ['permGroupManage', ['alerts', 'rates', 'customers', 'schemes', 'salesmen_manage', 'settings', 'backup', 'users']],
+  ['permGroupManage', ['reports', 'alerts', 'rates', 'customers', 'schemes', 'salesmen_manage', 'settings', 'backup', 'users', 'devices']],
 ];
 export const ALL_PERMS = PERM_GROUPS.flatMap(([, keys]) => keys);
 
@@ -34,5 +34,5 @@ export function roleLabel(profile) {
 // Which permission each Manage section needs
 export const MANAGE_SECTIONS = {
   alertsTab: 'alerts', productsRates: 'rates', schemes: 'schemes', customers: 'customers',
-  salesmen: 'salesmen_manage', settingsTab: 'settings', backupTab: 'backup', usersTab: 'users',
+  salesmen: 'salesmen_manage', settingsTab: 'settings', backupTab: 'backup', usersTab: 'users', devicesTab: 'devices',
 };
