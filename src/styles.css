@@ -522,3 +522,6 @@ textarea { font-family: inherit; min-height: 80px; resize: vertical; }
   .topbar .who .btn.small { min-width: 40px; padding: 6px 9px; }
   .topbar .who-btn .badge { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+/* keep the top buttons clear of the logo on short screens */
+.auth { padding-top: 84px; }
+@media (min-height: 900px) { .auth { padding-top: 28px; } }
