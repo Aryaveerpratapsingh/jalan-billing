@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import * as api from '@api';
 import { t, errorText, customerLabel } from '../i18n.js';
+import { can } from '../perms.js';
 import { money, qtyText, printBill, todayIST } from '../util.js';
 import Receipt from './Receipt.jsx';
 import { productFamily } from '../brand.js';
@@ -44,7 +45,7 @@ export default function NewBill({ active, profile }) {
   const [done, setDone] = useState(null);             // { bill, items, offline }
   const [printNote, setPrintNote] = useState(false);
   const restored = useRef(false);
-  const isStaff = profile.role === 'staff';
+  const isStaff = !can(profile, 'discount_over');
 
   async function load() {
     setLoadErr('');

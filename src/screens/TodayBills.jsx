@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as api from '@api';
 import { t, errorText, customerLabel } from '../i18n.js';
+import { can } from '../perms.js';
 import { money, timeIST, todayIST, printBill } from '../util.js';
 import Receipt from './Receipt.jsx';
 import ReturnBox from './ReturnBox.jsx';
@@ -10,7 +11,7 @@ import { typeLabel, typeClass } from '../types.js';
 // owner and CMA can pick any date. Search by name or bill number.
 export default function TodayBills({ active, profile }) {
   const today = todayIST();
-  const isBoss = profile.role === 'owner' || profile.role === 'cma';
+  const isBoss = can(profile, 'customers') || can(profile, 'cancel_bill') || can(profile, 'returns');
   const [date, setDate] = useState(today);
   const [search, setSearch] = useState('');
   const [bills, setBills] = useState(null);
@@ -88,13 +89,13 @@ export default function TodayBills({ active, profile }) {
         )}
         <div className="row-btns no-print">
           <button className="btn" onClick={() => printBill(api.isDemo, () => setPrintNote(true))}>{t('print')}</button>
-          {isBoss && b.customer_approved === false && (
+          {can(profile, 'customers') && b.customer_approved === false && (
             <button className="btn primary" disabled={busy} onClick={doApprove}>{t('approveCustomer')}</button>
           )}
         </div>
         {printNote && <p className="muted small no-print">{t('printDemo')}</p>}
-        <ReturnBox bill={b} items={open.items} productName={productName} isBoss={isBoss} />
-        {isBoss && b.status === 'ACTIVE' && (
+        <ReturnBox bill={b} items={open.items} productName={productName} isBoss={can(profile, 'returns')} />
+        {can(profile, 'cancel_bill') && b.status === 'ACTIVE' && (
           <div className="cancel-box no-print">
             <div className="label">{t('cancelBill')}</div>
             <input placeholder={t('reason')} value={reason} onChange={(e) => setReason(e.target.value)} />

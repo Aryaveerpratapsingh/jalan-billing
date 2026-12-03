@@ -18,6 +18,24 @@ const one = (x) => (Array.isArray(x) ? x[0] || null : x || null);
 export const isDemo = false;
 
 // ---------- login ----------
+// Recovery link from a "forgot password" email: remember it so the app shows "set a new password"
+let recovery = typeof window !== 'undefined' && /type=recovery/.test(window.location.hash || '');
+let linkError = null;
+if (typeof window !== 'undefined') {
+  const h = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+  if (h.get('error_code') || h.get('error')) {
+    linkError = h.get('error_code') || h.get('error');
+    window.history.replaceState(null, '', window.location.pathname);
+  }
+}
+const recoveryListeners = new Set();
+sb.auth.onAuthStateChange((e) => {
+  if (e === 'PASSWORD_RECOVERY') { recovery = true; recoveryListeners.forEach((cb) => cb(true)); }
+});
+export function isRecovery() { return recovery; }
+export function onRecovery(cb) { recoveryListeners.add(cb); return () => recoveryListeners.delete(cb); }
+export function takeLinkError() { const e = linkError; linkError = null; return e; }
+
 export async function getSession() {
   const { data } = await sb.auth.getSession();
   return data.session;
@@ -26,13 +44,62 @@ export function onAuthChange(cb) {
   const { data } = sb.auth.onAuthStateChange((_e, s) => cb(s));
   return () => data.subscription.unsubscribe();
 }
-export async function signIn(email, password) {
-  const { error } = await sb.auth.signInWithPassword({ email, password });
+
+// The "account" server function: username login, sign-up, forgot password, owner resets
+const ACCOUNT_FN = SUPABASE_URL + '/functions/v1/account';
+async function accountCall(body, withLogin) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (withLogin) {
+    const { data } = await sb.auth.getSession();
+    if (data.session) headers.Authorization = 'Bearer ' + data.session.access_token;
+  }
+  const r = await fetch(ACCOUNT_FN, { method: 'POST', headers, body: JSON.stringify(body) });
+  let j = {};
+  try { j = await r.json(); } catch (e) { /* ignore */ }
+  if (!r.ok || j.error) throw new Error('ACC:' + (j.error || 'SERVER_ERROR'));
+  return j;
+}
+export async function signIn(login, password) {
+  const j = await accountCall({ action: 'login', login, password });
+  const { error } = await sb.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token });
   if (error) throw error;
 }
-export async function signOut() { await sb.auth.signOut(); }
-export async function getMyProfile(userId) {
-  return check(await sb.from('profiles').select('full_name, role, active').eq('id', userId).maybeSingle());
+export async function signUp(fields) { await accountCall({ action: 'signup', ...fields }); }
+export async function forgotPassword(login) {
+  return accountCall({ action: 'forgot', login, origin: window.location.origin });
+}
+export async function setNewPassword(password) {
+  const { error } = await sb.auth.updateUser({ password });
+  if (error) throw error;
+  recovery = false;
+  if (/type=recovery|access_token/.test(window.location.hash || '')) window.history.replaceState(null, '', window.location.pathname);
+}
+export async function signOut() { recovery = false; await sb.auth.signOut(); }
+export async function getMyProfile() {
+  return check(await sb.rpc('my_access'));
+}
+export async function updateMyDetails(fullName, phone) {
+  check(await sb.rpc('update_my_details', { p_full_name: fullName, p_phone: phone }));
+}
+
+// ---------- users & roles (owner / Users permission) ----------
+export async function listUsers() { return check(await sb.rpc('list_users')); }
+export async function approveUser(id, role) { check(await sb.rpc('approve_user', { p_user: id, p_role: role })); }
+export async function setUserRole(id, role) { check(await sb.rpc('set_user_role', { p_user: id, p_role: role })); }
+export async function setUserActive(id, active) { check(await sb.rpc('set_user_active', { p_user: id, p_active: active })); }
+export async function updateUser(id, fullName, username, phone) {
+  check(await sb.rpc('update_user', { p_user: id, p_full_name: fullName, p_username: username, p_phone: phone }));
+}
+export async function adminSetPassword(id, password) { await accountCall({ action: 'set_password', user_id: id, password }, true); }
+export async function adminSetEmail(id, email) { await accountCall({ action: 'set_email', user_id: id, email }, true); }
+export async function listRoles() {
+  return check(await sb.from('roles').select('code, name, name_hi, permissions, is_system, active, sort_order').order('sort_order').order('name'));
+}
+export async function saveRole(code, name, nameHi, permissions, active) {
+  return check(await sb.rpc('save_role', { p_code: code || '', p_name: name, p_name_hi: nameHi, p_permissions: permissions, p_active: active }));
+}
+export async function listAccountChanges() {
+  return check(await sb.from('account_changes').select('at, by_name, target, action, detail').order('id', { ascending: false }).limit(50));
 }
 export async function ping() {
   check(await sb.from('settings').select('key').limit(1));
@@ -112,7 +179,7 @@ export async function returnItems(billId, items, reason, refundMode, restock) {
 // ---------- customers and types ----------
 export async function approveCustomer(customerId) {
   const rows = check(await sb.from('customers').update({ approved: true }).eq('id', customerId).select('id'));
-  if (!rows || rows.length === 0) throw new Error('Only the CMA or owner can approve a customer');
+  if (!rows || rows.length === 0) throw new Error('Not allowed for your role');
 }
 export async function listCustomerTypes() {
   const types = check(await sb.from('customer_types').select('code, name, name_hi, sort_order, active').order('sort_order'));
@@ -124,14 +191,14 @@ export async function addCustomerType(name, nameHi, copyFrom) {
 }
 export async function updateCustomerType(code, fields) {
   const rows = check(await sb.from('customer_types').update(fields).eq('code', code).select('code'));
-  if (!rows || rows.length === 0) throw new Error('Only the CMA or owner can change customer types');
+  if (!rows || rows.length === 0) throw new Error('Not allowed for your role');
 }
 export async function listAllCustomers() {
   return check(await sb.from('customers').select('id, name, phone, customer_type, credit_allowed, credit_limit, approved, active').order('name'));
 }
 export async function updateCustomer(id, fields) {
   const rows = check(await sb.from('customers').update(fields).eq('id', id).select('id'));
-  if (!rows || rows.length === 0) throw new Error('Only the CMA or owner can edit a customer');
+  if (!rows || rows.length === 0) throw new Error('Not allowed for your role');
 }
 
 // ---------- credit ledger ----------
@@ -164,7 +231,7 @@ export async function listSalesmen() {
 export async function addSalesman(fields) { check(await sb.from('salesmen').insert(fields)); }
 export async function updateSalesman(id, fields) {
   const rows = check(await sb.from('salesmen').update(fields).eq('id', id).select('id'));
-  if (!rows || rows.length === 0) throw new Error('Only the CMA or owner can edit a salesman');
+  if (!rows || rows.length === 0) throw new Error('Not allowed for your role');
 }
 export async function tripsForDate(date) {
   const rows = check(await sb.from('trips').select('id, salesman_id, trip_date, trip_moves(product_id, qty, kind), trip_settlements(*)').eq('trip_date', date).order('id'));
@@ -226,7 +293,7 @@ export async function listProducts() {
 export async function addProduct(fields) { check(await sb.from('products').insert(fields)); }
 export async function updateProduct(id, fields) {
   const rows = check(await sb.from('products').update(fields).eq('id', id).select('id'));
-  if (!rows || rows.length === 0) throw new Error('Only the CMA or owner can edit products');
+  if (!rows || rows.length === 0) throw new Error('Not allowed for your role');
 }
 export async function allPrices() { return check(await sb.from('current_prices').select('product_id, customer_type, rate')); }
 export async function setRate(productId, type, rate) {
@@ -238,7 +305,7 @@ export async function listSchemes() {
 export async function addScheme(fields) { check(await sb.from('schemes').insert(fields)); }
 export async function updateScheme(id, fields) {
   const rows = check(await sb.from('schemes').update(fields).eq('id', id).select('id'));
-  if (!rows || rows.length === 0) throw new Error('Only the CMA or owner can change schemes');
+  if (!rows || rows.length === 0) throw new Error('Not allowed for your role');
 }
 export async function getSettings() {
   const rows = check(await sb.from('settings').select('key, num_value, text_value'));
@@ -249,7 +316,7 @@ export async function getSettings() {
 export async function updateSetting(key, value, isText) {
   const rows = check(await sb.from('settings').update(isText ? { text_value: value || null, updated_at: new Date().toISOString() }
     : { num_value: value, updated_at: new Date().toISOString() }).eq('key', key).select('key'));
-  if (!rows || rows.length === 0) throw new Error('Only the owner can change settings');
+  if (!rows || rows.length === 0) throw new Error('Not allowed for your role: settings');
 }
 
 // ---------- alerts, problem reports, backup ----------
@@ -265,7 +332,7 @@ export async function listProblems() {
 }
 export async function markProblemFixed(id) {
   const rows = check(await sb.from('problem_reports').update({ status: 'FIXED' }).eq('id', id).select('id'));
-  if (!rows || rows.length === 0) throw new Error('Only the CMA or owner can do this');
+  if (!rows || rows.length === 0) throw new Error('Not allowed for your role');
 }
 export async function exportData(from, to) {
   const [bills, pays, rets] = await Promise.all([

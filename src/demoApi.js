@@ -81,9 +81,10 @@ const pause = async () => {
   await new Promise((r) => setTimeout(r, 150));
   if (offline) { const e = new Error('TypeError: Failed to fetch'); e.isOffline = true; throw e; }
 };
-const isBoss = () => profile && ['cma', 'owner'].includes(profile.role);
+const hasPerm = (k) => !!profile && profile.active && (profile.role === 'owner' || (profile.permissions || []).includes(k));
+const isBoss = () => hasPerm('customers');
+const needPerm = (k) => { needStaff(); if (!hasPerm(k)) fail('Not allowed for your role: ' + k); };
 const needStaff = () => { if (!profile) fail('Not allowed: please log in with an active staff account'); };
-const needBoss = (what) => { if (!isBoss()) fail(what || 'Only the CMA or owner can do this'); };
 const cleanName = (s) => (s || '').trim().replace(/\s+/g, ' ');
 const typeActive = (code) => { const x = db.types.find((y) => y.code === code); return !!(x && x.active); };
 const publishTypes = () => { const list = db.types.map((x) => ({ ...x })); setTypes(list); return list; };
@@ -93,17 +94,178 @@ const stockMove = (product_id, qty, reason, note) => { db.stock[product_id] = ro
 export function setSimulatedOffline(v) { offline = !!v; }
 export function getSimulatedOffline() { return offline; }
 
-// ---------- login ----------
+// ---------- login, users & roles (same rules as the real database) ----------
+const ALL = ['bill_new','bills_view','stock_in','damage','credit','salesman','close_day','discount_over','credit_over','cancel_bill',
+  'returns','cancel_payment','reopen_day','stock_adjust','rates','customers','schemes','salesmen_manage','settings','alerts','backup','users'];
+db.roles = [
+  { code: 'owner', name: 'Owner', name_hi: 'मालिक', permissions: ALL, is_system: true, active: true, sort_order: 1 },
+  { code: 'cma', name: 'CMA', name_hi: 'सीएमए', permissions: ALL.filter((k) => !['settings', 'users', 'reopen_day'].includes(k)), is_system: false, active: true, sort_order: 2 },
+  { code: 'staff', name: 'Counter staff', name_hi: 'काउंटर स्टाफ', permissions: ['bill_new','bills_view','stock_in','damage','credit','salesman','close_day'], is_system: false, active: true, sort_order: 3 },
+];
+const ago = (h) => new Date(Date.now() - h * 36e5).toISOString();
+db.users = [
+  { id: 'u-owner', username: 'titu', full_name: 'Titu (demo)', email: 'titu@example.com', phone: null, role: 'owner', active: true, pending: false, created_at: ago(500), approved_at: ago(500), last_sign_in_at: ago(1) },
+  { id: 'u-cma', username: 'cma', full_name: 'CMA (DUMMY)', email: 'cma@example.com', phone: null, role: 'cma', active: true, pending: false, created_at: ago(400), approved_at: ago(400), last_sign_in_at: ago(30) },
+  { id: 'u-staff', username: 'counter', full_name: 'Counter staff (demo)', email: 'counter@example.com', phone: null, role: 'staff', active: true, pending: false, created_at: ago(300), approved_at: ago(300), last_sign_in_at: ago(2) },
+  { id: 'u-new', username: 'ramesh', full_name: 'Ramesh (DUMMY)', email: 'ramesh@example.com', phone: '9000000000', role: null, active: false, pending: true, created_at: ago(3), approved_at: null, last_sign_in_at: null },
+];
+db.settings.signup_code = '482913';
+db.changes = [];
+const DEMO_PASSWORD = 'demo1234';
+const accFail = (code) => fail('ACC:' + code);
+function accessOf(u) {
+  const r = db.roles.find((x) => x.code === u.role);
+  const on = u.active && !!r && r.active;
+  return { id: u.id, username: u.username, full_name: u.full_name, email: u.email, role: u.role, role_name: r ? r.name : null,
+    role_name_hi: r ? r.name_hi : null, active: on, pending: u.pending, permissions: u.role === 'owner' ? ALL.slice() : on ? r.permissions.slice() : [] };
+}
+function loginAs(u) { profile = accessOf(u); session = { user: { id: u.id } }; emit(); }
+const me = () => db.users.find((u) => session && u.id === session.user.id);
+const logChange = (target, action, detail) => db.changes.unshift({ at: new Date().toISOString(), by_name: me() ? me().full_name : '', target, action, detail });
+function touchable(id) {
+  if (!hasPerm('users')) fail('Not allowed for your role: users');
+  const v = db.users.find((u) => u.id === id);
+  if (!v) fail('Account not found');
+  if (v.id === me().id) fail('You cannot change your own account here');
+  if (v.role === 'owner' && profile.role !== 'owner') fail('Only the owner can change an owner account');
+  return v;
+}
+const owners = (exceptId) => db.users.filter((u) => u.role === 'owner' && u.active && u.id !== exceptId).length;
+
 export async function getSession() { return session; }
 export function onAuthChange(cb) { listeners.add(cb); return () => listeners.delete(cb); }
-export async function signInAs(role) {
-  profile = role === 'owner' ? { full_name: 'Titu (demo)', role: 'owner', active: true } : { full_name: 'Counter staff (demo)', role: 'staff', active: true };
-  session = { user: { id: role } };
-  emit();
+export function isRecovery() { return false; }
+export function onRecovery() { return () => {}; }
+export function takeLinkError() { return null; }
+export async function signInAs(role) { loginAs(db.users.find((u) => u.role === role && u.active)); }
+export async function signIn(login, password) {
+  await pause();
+  const l = String(login || '').trim().toLowerCase();
+  const u = db.users.find((x) => x.username === l || x.email === l);
+  if (!u || password !== (u.password || DEMO_PASSWORD)) accFail('WRONG_LOGIN');
+  if (u.pending) accFail('PENDING');
+  if (!u.active) accFail('DISABLED');
+  u.last_sign_in_at = new Date().toISOString();
+  loginAs(u);
 }
-export async function signIn() { fail('Invalid login credentials'); }
+export async function signUp(f) {
+  await pause();
+  const username = String(f.username || '').trim().toLowerCase();
+  const email = String(f.email || '').trim().toLowerCase();
+  if (String(f.full_name || '').trim().length < 2) accFail('NAME_REQUIRED');
+  if (!/^[a-z0-9._]{3,20}$/.test(username)) accFail('BAD_USERNAME');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) accFail('BAD_EMAIL');
+  if (String(f.password || '').length < 8) accFail('SHORT_PASSWORD');
+  if (String(f.code || '').trim() !== db.settings.signup_code) accFail('WRONG_SHOP_CODE');
+  if (db.users.some((u) => u.username === username)) accFail('USERNAME_TAKEN');
+  if (db.users.some((u) => u.email === email)) accFail('EMAIL_TAKEN');
+  db.users.push({ id: 'u-' + Date.now(), username, email, password: f.password, full_name: f.full_name.trim(), phone: f.phone || null, role: null,
+    active: false, pending: true, created_at: new Date().toISOString(), approved_at: null, last_sign_in_at: null });
+}
+export async function forgotPassword(login) {
+  await pause();
+  const l = String(login || '').trim().toLowerCase();
+  const u = db.users.find((x) => x.username === l || x.email === l);
+  if (!u) return { ok: true, hint: null };
+  const [a, d] = u.email.split('@');
+  return { ok: true, hint: a.slice(0, 2) + '••••@' + d };
+}
+export async function setNewPassword(pw) {
+  await pause();
+  if (String(pw || '').length < 8) fail('Password should be at least 8 characters');
+  if (me()) me().password = pw;
+}
 export async function signOut() { session = null; profile = null; emit(); }
-export async function getMyProfile() { await pause(); return profile; }
+export async function getMyProfile() { await pause(); return me() ? accessOf(me()) : null; }
+export async function updateMyDetails(fullName, phone) {
+  await pause();
+  if (!String(fullName || '').trim()) fail('Name is required');
+  Object.assign(me(), { full_name: fullName.trim(), phone: phone || null });
+  profile = accessOf(me());
+}
+export async function listUsers() {
+  await pause();
+  if (!hasPerm('users')) fail('Not allowed for your role: users');
+  return db.users.map((u) => { const r = db.roles.find((x) => x.code === u.role); return { ...u, role_name: r ? r.name : null, role_name_hi: r ? r.name_hi : null }; })
+    .sort((a, b) => (b.pending - a.pending) || (b.active - a.active) || a.full_name.localeCompare(b.full_name));
+}
+export async function approveUser(id, role) {
+  await pause();
+  const v = touchable(id);
+  if (!v.pending) fail('This account is not waiting for approval');
+  if (!db.roles.some((r) => r.code === role && r.active)) fail('Unknown role');
+  if (role === 'owner' && profile.role !== 'owner') fail('Only the owner can make someone an owner');
+  Object.assign(v, { pending: false, active: true, role, approved_at: new Date().toISOString() });
+  logChange(id, 'APPROVED', role);
+}
+export async function setUserRole(id, role) {
+  await pause();
+  const v = touchable(id);
+  if (v.pending) fail('Approve the account first');
+  if (!db.roles.some((r) => r.code === role && r.active)) fail('Unknown role');
+  if (role === 'owner' && profile.role !== 'owner') fail('Only the owner can make someone an owner');
+  if (v.role === 'owner' && role !== 'owner' && owners(id) === 0) fail('There must always be at least one owner');
+  logChange(id, 'ROLE', (v.role || '-') + ' -> ' + role);
+  v.role = role;
+}
+export async function setUserActive(id, active) {
+  await pause();
+  const v = touchable(id);
+  if (active) {
+    if (v.pending) fail('Approve the account first');
+    v.active = true; logChange(id, 'ENABLED', null);
+  } else {
+    if (v.role === 'owner' && owners(id) === 0) fail('There must always be at least one owner');
+    logChange(id, v.pending ? 'REJECTED' : 'DISABLED', null);
+    v.active = false; v.pending = false;
+  }
+}
+export async function updateUser(id, fullName, username, phone) {
+  await pause();
+  const v = touchable(id);
+  const un = String(username || '').trim().toLowerCase();
+  if (!String(fullName || '').trim()) fail('Name is required');
+  if (!/^[a-z0-9._]{3,20}$/.test(un)) fail('Username: 3-20 letters, numbers, dot or underscore');
+  if (db.users.some((u) => u.username === un && u.id !== id)) fail('Username already taken');
+  logChange(id, 'DETAILS', v.username !== un ? 'username ' + v.username + ' -> ' + un : 'name/phone');
+  Object.assign(v, { full_name: fullName.trim(), username: un, phone: phone || null });
+}
+export async function adminSetPassword(id, password) {
+  await pause();
+  const v = touchable(id);
+  if (String(password || '').length < 8) accFail('SHORT_PASSWORD');
+  v.password = password;
+  logChange(id, 'PASSWORD_SET', null);
+}
+export async function adminSetEmail(id, email) {
+  await pause();
+  const v = touchable(id);
+  const e = String(email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) accFail('BAD_EMAIL');
+  if (db.users.some((u) => u.email === e && u.id !== id)) accFail('EMAIL_TAKEN');
+  v.email = e; logChange(id, 'EMAIL', e);
+}
+export async function listRoles() { await pause(); return db.roles.map((r) => ({ ...r, permissions: r.permissions.slice() })); }
+export async function saveRole(code, name, nameHi, permissions, active) {
+  await pause();
+  if (profile.role !== 'owner') fail('Only the owner can change roles');
+  if (!String(name || '').trim()) fail('Role name is required');
+  let c = String(code || '').trim().toLowerCase();
+  if (c === 'owner') fail('The Owner role cannot be changed');
+  const bad = (permissions || []).filter((k) => !ALL.includes(k));
+  if (bad.length) fail('Unknown permission: ' + bad.join(', '));
+  if (active === false && db.users.some((u) => u.role === c && (u.active || u.pending))) fail('Move everyone off this role before removing it');
+  const perms = [...new Set(permissions || [])];
+  let r = db.roles.find((x) => x.code === c);
+  if (!c || !r) {
+    if (!c) { c = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'role'; while (db.roles.some((x) => x.code === c)) c += '_2'; }
+    r = { code: c, is_system: false, sort_order: 100 }; db.roles.push(r);
+  }
+  Object.assign(r, { name: name.trim(), name_hi: String(nameHi || '').trim(), permissions: perms, active: active !== false });
+  if (me()) profile = accessOf(me());
+  return { ...r };
+}
+export async function listAccountChanges() { await pause(); return db.changes.slice(0, 50); }
 export async function ping() { await pause(); return true; }
 
 // ---------- catalog ----------
@@ -187,11 +349,11 @@ export async function createBill({ customerId, newCustomer, paymentMode, items, 
   const disc = round2(Number(discount || 0));
   if (disc < 0) fail('Discount cannot be negative');
   if (disc > subtotal) fail('Discount cannot be more than the bill amount');
-  if (profile.role === 'staff') {
+  if (!hasPerm('discount_over')) {
     const pct = db.settings.max_staff_discount_pct;
     if (disc > round2(subtotal * pct / 100)) fail(`Discount above ${pct} percent needs the owner or CMA`);
   }
-  if (paymentMode === 'UDHAAR' && cust.credit_limit != null && profile.role === 'staff') {
+  if (paymentMode === 'UDHAAR' && cust.credit_limit != null && !hasPerm('credit_over')) {
     const bal = ledgerFor(cust).balance;
     if (bal + subtotal - disc > cust.credit_limit) fail(`Credit limit crossed for ${cust.name}: limit ${cust.credit_limit}, already due ${bal}`);
   }
@@ -230,7 +392,7 @@ export async function listBillsForDate(date) {
 }
 export async function cancelBill(billId, reason) {
   await pause();
-  needBoss('Only the CMA or owner can cancel a bill');
+  needPerm('cancel_bill');
   if (!reason || !reason.trim()) fail('A reason is required to cancel a bill');
   const b = db.bills.find((x) => x.id === billId);
   if (!b) fail('Bill not found');
@@ -262,7 +424,7 @@ export async function lastBillItems(customerId) {
 export async function getBillReturns(billId) { await pause(); return db.returns.filter((r) => r.bill_id === billId).map((r) => ({ ...r })); }
 export async function returnItems(billId, items, reason, refundMode, restock) {
   await pause();
-  needBoss('Only the CMA or owner can take back items');
+  needPerm('returns');
   if (!reason || !reason.trim()) fail('A reason is required');
   if (dayClosed()) fail("Today's day-end is already closed. Ask the owner to reopen it.");
   const b = db.bills.find((x) => x.id === billId);
@@ -287,14 +449,14 @@ export async function returnItems(billId, items, reason, refundMode, restock) {
 // ---------- customers and types ----------
 export async function approveCustomer(customerId) {
   await pause();
-  needBoss('Only the CMA or owner can approve a customer');
+  needPerm('customers');
   const c = db.customers.find((x) => x.id === customerId);
   if (c) c.approved = true;
 }
 export async function listCustomerTypes() { await pause(); return publishTypes(); }
 export async function addCustomerType(name, nameHi, copyFrom) {
   await pause();
-  needBoss('Only the CMA or owner can change customer types');
+  needPerm('customers');
   const n = cleanName(name); const hi = (nameHi || '').trim();
   if (!n || !hi) fail('Customer type name is required in English and Hindi');
   if (db.types.some((x) => x.name.toLowerCase() === n.toLowerCase())) fail('A customer type with this name already exists');
@@ -311,7 +473,7 @@ export async function addCustomerType(name, nameHi, copyFrom) {
 }
 export async function updateCustomerType(code, fields) {
   await pause();
-  needBoss('Only the CMA or owner can change customer types');
+  needPerm('customers');
   const x = db.types.find((y) => y.code === code);
   if (!x) fail('Unknown customer type ' + code);
   const next = { ...x, ...fields };
@@ -329,7 +491,7 @@ export async function updateCustomerType(code, fields) {
 export async function listAllCustomers() { await pause(); return db.customers.map(({ past, ...c }) => ({ ...c })).sort((a, b) => a.name.localeCompare(b.name)); }
 export async function updateCustomer(id, fields) {
   await pause();
-  needBoss('Only the CMA or owner can edit a customer');
+  needPerm('customers');
   const c = db.customers.find((x) => x.id === id);
   if (!c) fail('Customer not found');
   const next = { ...c, ...fields };
@@ -369,7 +531,7 @@ export async function recordPayment(customerId, amount, mode, note) {
 }
 export async function cancelPayment(paymentId, reason) {
   await pause();
-  needBoss('Only the CMA or owner can cancel a payment');
+  needPerm('cancel_payment');
   if (!reason || !reason.trim()) fail('A reason is required');
   const p = db.payments.find((x) => x.id === paymentId);
   if (!p) fail('Payment not found');
@@ -382,14 +544,14 @@ export async function cancelPayment(paymentId, reason) {
 export async function listSalesmen() { await pause(); return db.salesmen.map((s) => ({ ...s })); }
 export async function addSalesman(fields) {
   await pause();
-  needBoss('Only the CMA or owner can edit a salesman');
+  needPerm('salesmen_manage');
   if (!cleanName(fields.name)) fail('Name is required');
   if (db.salesmen.some((s) => s.name.toLowerCase() === cleanName(fields.name).toLowerCase())) fail('duplicate key value violates unique constraint "salesmen_name_uniq"');
   db.salesmen.push({ id: db.salesmen.length + 1, active: true, rate_type: 'RETAIL', phone: null, ...fields, name: cleanName(fields.name) });
 }
 export async function updateSalesman(id, fields) {
   await pause();
-  needBoss('Only the CMA or owner can edit a salesman');
+  needPerm('salesmen_manage');
   Object.assign(db.salesmen.find((s) => s.id === id), fields);
 }
 export async function tripsForDate(date) {
@@ -486,7 +648,7 @@ export async function closeDay(countedCash, note) {
 }
 export async function reopenDay(date) {
   await pause();
-  if (!profile || profile.role !== 'owner') fail('Only the owner can reopen a closed day');
+  needPerm('reopen_day');
   if (!db.closings[date]) fail('That day was not closed');
   delete db.closings[date];
 }
@@ -495,7 +657,7 @@ export async function reopenDay(date) {
 export async function listProducts() { await pause(); return db.products.map(({ base, ...p }) => ({ ...p })); }
 export async function addProduct(fields) {
   await pause();
-  needBoss('Only the CMA or owner can edit products');
+  needPerm('rates');
   if (db.products.some((p) => p.name === fields.name && p.pack_size === fields.pack_size)) fail('duplicate key value violates unique constraint "products_name_pack_size_key"');
   const id = Math.max(...db.products.map((p) => p.id)) + 1;
   db.products.push({ id, unit: 'pcs', pack_per_carton: null, category: null, barcode: null, active: true, ...fields, base: 0 });
@@ -504,7 +666,7 @@ export async function addProduct(fields) {
 }
 export async function updateProduct(id, fields) {
   await pause();
-  needBoss('Only the CMA or owner can edit products');
+  needPerm('rates');
   if (fields.barcode && db.products.some((p) => p.id !== id && p.barcode === fields.barcode)) fail('duplicate key value violates unique constraint "products_barcode_uniq"');
   Object.assign(db.products.find((p) => p.id === id), fields);
 }
@@ -514,25 +676,25 @@ export async function allPrices() {
 }
 export async function setRate(productId, type, value) {
   await pause();
-  needBoss('Only the CMA or owner can change rates');
+  needPerm('rates');
   if (!(Number(value) > 0)) fail('Rate must be more than 0');
   db.rateOverride[productId + '|' + type] = round2(Number(value));
 }
 export async function listSchemes() { await pause(); return db.schemes.map((s) => ({ ...s })).sort((a, b) => b.id - a.id); }
 export async function addScheme(fields) {
   await pause();
-  needBoss('Only the CMA or owner can change schemes');
+  needPerm('schemes');
   db.schemes.push({ id: db.schemes.length + 1, customer_type: null, free_product_id: null, valid_from: todayIST(), valid_to: null, active: true, ...fields });
 }
 export async function updateScheme(id, fields) {
   await pause();
-  needBoss('Only the CMA or owner can change schemes');
+  needPerm('schemes');
   Object.assign(db.schemes.find((s) => s.id === id), fields);
 }
 export async function getSettings() { await pause(); return { ...db.settings }; }
 export async function updateSetting(key, value) {
   await pause();
-  if (!profile || profile.role !== 'owner') fail('Only the owner can change settings');
+  needPerm('settings');
   db.settings[key] = value;
 }
 
@@ -566,6 +728,7 @@ export async function listAlerts() {
     const p = db.products.find((x) => x.id === r.product_id);
     out.push({ kind: 'RETURN', at: r.created_at, title: db.bills.find((b) => b.id === r.bill_id).bill_no, detail: `${p.name} ${p.pack_size} · ${r.reason}`, amount: r.amount });
   });
+  if (hasPerm('users')) db.users.filter((u) => u.pending).forEach((u) => out.push({ kind: 'NEW_ACCOUNT', at: u.created_at, title: u.full_name, detail: u.username, amount: null }));
   return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 export async function reportProblem(report) {
@@ -576,7 +739,7 @@ export async function reportProblem(report) {
 export async function listProblems() { await pause(); return db.problems.map((p) => ({ ...p })).reverse(); }
 export async function markProblemFixed(id) {
   await pause();
-  needBoss();
+  needPerm('alerts');
   db.problems.find((p) => p.id === id).status = 'FIXED';
 }
 export async function exportData(from, to) {

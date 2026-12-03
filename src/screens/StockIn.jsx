@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import * as api from '@api';
 import { t, errorText } from '../i18n.js';
+import { can } from '../perms.js';
 import { qtyText } from '../util.js';
 
-export default function StockIn({ active }) {
+export default function StockIn({ active, profile }) {
   const [stock, setStock] = useState(null);
   const [productId, setProductId] = useState('');
   const [qty, setQty] = useState('');
@@ -56,7 +57,7 @@ export default function StockIn({ active }) {
 
   return (
     <div>
-      <form className="panel" onSubmit={submit}>
+      {can(profile, 'stock_in') && <form className="panel" onSubmit={submit}>
         <label>
           {t('product')}
           <select value={productId} onChange={(e) => setProductId(e.target.value)}>
@@ -77,9 +78,9 @@ export default function StockIn({ active }) {
         {error && <p className="error">{error}</p>}
         {msg && <div className="success">✔ {msg}</div>}
         <button className="btn primary big" disabled={busy}>{busy ? t('saving') : t('addStock')}</button>
-      </form>
+      </form>}
 
-      <form className="panel" onSubmit={damage}>
+      {can(profile, 'damage') && <form className="panel" onSubmit={damage}>
         <div className="label">⚠️ {t('damagedPacks')}</div>
         <select value={dPid} onChange={(e) => setDPid(e.target.value)}>
           <option value="">{t('selectProduct')}</option>
@@ -92,7 +93,7 @@ export default function StockIn({ active }) {
         {dErr && <p className="error">{dErr}</p>}
         {dMsg && <div className="success">✔ {dMsg}</div>}
         <button className="btn danger" disabled={busy || !dPid || !(Number(dQty) > 0) || !dReason.trim()}>{t('recordDamage')}</button>
-      </form>
+      </form>}
 
       <section className="panel">
         <div className="label">{t('currentStock')}</div>

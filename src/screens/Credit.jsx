@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as api from '@api';
 import { t, errorText } from '../i18n.js';
+import { can } from '../perms.js';
 import { money, dateIST } from '../util.js';
 import { typeLabel, typeClass } from '../types.js';
 
@@ -8,7 +9,7 @@ const MODES = ['CASH', 'UPI', 'CHEQUE', 'BANK'];
 
 // Udhaar ledger: who owes how much, since when; take a payment; see the statement
 export default function Credit({ active, profile }) {
-  const isBoss = profile.role === 'owner' || profile.role === 'cma';
+  const isBoss = can(profile, 'cancel_payment');
   const [rows, setRows] = useState(null);
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(null);         // ledger row

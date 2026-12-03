@@ -402,3 +402,30 @@ grant execute on function public.update_user(uuid, text, text, text) to authenti
 grant execute on function public.save_role(text, text, text, text[], boolean) to authenticated;
 grant execute on function public.update_my_details(text, text) to authenticated;
 revoke all on public.roles, public.account_changes from anon;
+
+-- v5b: wrong-password counter (written only by the 'account' server function)
+create table public.login_attempts (
+  id        bigint generated always as identity primary key,
+  login     text not null,
+  ok        boolean not null,
+  at        timestamptz not null default now()
+);
+create index login_attempts_login_at on public.login_attempts (lower(login), at desc);
+alter table public.login_attempts enable row level security;
+revoke all on public.login_attempts from anon, authenticated;
+
+-- v5c: my_access also returns the phone number
+create or replace function public.my_access()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'id', pr.id, 'username', pr.username, 'full_name', pr.full_name, 'email', pr.email, 'phone', pr.phone,
+    'role', pr.role, 'role_name', r.name, 'role_name_hi', r.name_hi,
+    'active', pr.active and coalesce(r.active, false), 'pending', pr.pending,
+    'permissions', case when pr.role = 'owner' then to_jsonb(public.all_permissions())
+                        when pr.active and r.active then to_jsonb(r.permissions)
+                        else '[]'::jsonb end)
+    from public.profiles pr left join public.roles r on r.code = pr.role
+   where pr.id = auth.uid()
+$$;
+revoke execute on function public.my_access() from public, anon;
+grant execute on function public.my_access() to authenticated;

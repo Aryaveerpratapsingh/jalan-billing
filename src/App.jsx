@@ -3,11 +3,14 @@ import * as api from '@api';
 import { t } from './i18n.js';
 import { LOGO } from './brand.js';
 import { getTheme, setTheme } from './theme.js';
+import { watchForUpdates } from './update.js';
 import {
   isNetworkError, saveProfile, loadProfileCache, pendingCount, syncPending, onSafetyChange,
   listOutbox, setOutbox, logError,
 } from './offline.js';
-import Login from './screens/Login.jsx';
+import Login, { Splash, AuthFrame } from './screens/Login.jsx';
+import Account from './screens/Account.jsx';
+import { can, canAny, withPermissions, roleLabel, MANAGE_SECTIONS } from './perms.js';
 import NewBill from './screens/NewBill.jsx';
 import TodayBills from './screens/TodayBills.jsx';
 import Credit from './screens/Credit.jsx';
@@ -17,8 +20,12 @@ import CloseDay from './screens/CloseDay.jsx';
 import Manage from './screens/Manage.jsx';
 import Help from './screens/Help.jsx';
 
-const STAFF_TABS = ['newBill', 'billsTab', 'creditTab', 'salesmanTab', 'stockTab', 'closeDay'];
-const BOSS_TABS = [...STAFF_TABS, 'manageTab'];
+// Each tab and the permission(s) that show it
+const TAB_PERMS = [
+  ['newBill', ['bill_new']], ['billsTab', ['bills_view']], ['creditTab', ['credit']], ['salesmanTab', ['salesman']],
+  ['stockTab', ['stock_in', 'damage']], ['closeDay', ['close_day']], ['manageTab', Object.values(MANAGE_SECTIONS)],
+];
+const firstName = (n) => String(n || '').split(/[\s(]/)[0];
 
 // If a screen crashes, show a friendly message instead of a blank page
 class ErrorBoundary extends React.Component {
@@ -58,7 +65,13 @@ async function sendEverythingWaiting() {
 export default function App() {
   const [session, setSession] = useState(undefined); // undefined = still checking
   const [profile, setProfile] = useState(null);
-  const [noRole, setNoRole] = useState(false);
+  const [noRole, setNoRole] = useState(false);   // false, 'pending' or 'off'
+  const [recovery, setRecovery] = useState(api.isRecovery());
+  const [linkError] = useState(() => api.takeLinkError());
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [hello, setHello] = useState(false);
+  const [updateReady, setUpdateReady] = useState(false);
+  useEffect(() => (api.isDemo ? undefined : watchForUpdates(() => setUpdateReady(true))), []);
   const [tab, setTab] = useState('newBill');
   const [theme, setThemeState] = useState(getTheme());
   const [helpOpen, setHelpOpen] = useState(false);
@@ -78,7 +91,9 @@ export default function App() {
 
   useEffect(() => {
     api.getSession().then(setSession);
-    return api.onAuthChange(setSession);
+    const off1 = api.onAuthChange(setSession);
+    const off2 = api.onRecovery(() => setRecovery(true));
+    return () => { off1(); off2(); };
   }, []);
 
   // What is their role? Works offline too (uses the copy saved at the last login check)
@@ -86,12 +101,18 @@ export default function App() {
     if (!session) { setProfile(null); setNoRole(false); setTab('newBill'); return; }
     api.getMyProfile(session.user.id)
       .then((p) => {
-        if (!p || !p.active) { setNoRole(true); setProfile(null); }
-        else { saveProfile(session.user.id, p); setNoRole(false); setProfile(p); }
+        if (!p || !p.active) { setNoRole(p && p.pending ? 'pending' : 'off'); setProfile(null); }
+        else {
+          const full = withPermissions(p);
+          saveProfile(session.user.id, full); setNoRole(false); setProfile(full);
+          const first = TAB_PERMS.find(([, keys]) => canAny(full, keys));
+          if (first) setTab((cur) => (TAB_PERMS.some(([k, keys]) => k === cur && canAny(full, keys)) ? cur : first[0]));
+          setHello(true); setTimeout(() => setHello(false), 2600);
+        }
       })
       .catch((e) => {
-        const cached = isNetworkError(e) ? loadProfileCache(session.user.id) : null;
-        if (cached) { setNoRole(false); setProfile(cached); } else { setNoRole(true); setProfile(null); }
+        const cached = isNetworkError(e) ? withPermissions(loadProfileCache(session.user.id)) : null;
+        if (cached) { setNoRole(false); setProfile(cached); } else { setNoRole('off'); setProfile(null); }
       });
   }, [session]);
 
@@ -110,31 +131,42 @@ export default function App() {
   }, [profile]);
 
   const toggleTheme = () => { const next = theme === 'dark' ? 'light' : 'dark'; setTheme(next); setThemeState(next); };
-  const logout = () => api.signOut();
+  const logout = () => { setAccountOpen(false); setHelpOpen(false); return api.signOut(); };
 
   const banner = api.isDemo && (
     <div className="demo-banner no-print">DEMO: dummy data, nothing is saved / डेमो: नमूना डेटा, कुछ भी सेव नहीं होता</div>
   );
   const themeBtn = (
     <button className="btn small ghost theme-btn" onClick={toggleTheme} title={theme === 'dark' ? t('light') : t('dark')}>
-      {theme === 'dark' ? '☀️ ' + t('light') : '🌙 ' + t('dark')}
+      <span className="ico">{theme === 'dark' ? '☀️' : '🌙'}</span><span className="lbl"> {theme === 'dark' ? t('light') : t('dark')}</span>
     </button>
   );
 
-  if (session === undefined) return <div className="center muted">{t('loading')}</div>;
-  if (!session) return <>{banner}<div className="login-theme">{installBtn}{themeBtn}</div><Login /></>;
+  const updateBar = updateReady && (
+    <button className="update-bar no-print" onClick={() => window.location.reload()}>
+      ✨ {t('updateReady')}
+    </button>
+  );
+  const authActions = <>{installBtn}{themeBtn}</>;
+  if (session === undefined) return <Splash />;
+  if (recovery && session) {
+    return <>{banner}<Login actions={authActions} recovery onRecoveryDone={() => setRecovery(false)} /></>;
+  }
+  if (!session) return <>{banner}{updateBar}<Login actions={authActions} linkError={linkError} /></>;
   if (noRole) {
     return (
-      <div className="center">
-        <p className="error">{t('notStaff')}</p>
-        <button className="btn" onClick={logout}>{t('logout')}</button>
-      </div>
+      <AuthFrame actions={authActions} cardKey="norole">
+        <div className="auth-form">
+          <h1 className="auth-h">{noRole === 'pending' ? t('pendingTitle') : t('statusOff')}</h1>
+          <p className="auth-p">{noRole === 'pending' ? t('accountCreated') : t('notStaff')}</p>
+          <button className="auth-btn" onClick={logout}>{t('logout')}</button>
+        </div>
+      </AuthFrame>
     );
   }
-  if (!profile) return <div className="center muted">{t('loading')}</div>;
+  if (!profile) return <Splash />;
 
-  const isBoss = profile.role === 'owner' || profile.role === 'cma';
-  const TABS = isBoss ? BOSS_TABS : STAFF_TABS;
+  const TABS = TAB_PERMS.filter(([, keys]) => canAny(profile, keys)).map(([k]) => k);
   const screens = {
     newBill: NewBill, billsTab: TodayBills, creditTab: Credit, salesmanTab: Salesman,
     stockTab: StockIn, closeDay: CloseDay, manageTab: Manage,
@@ -143,6 +175,7 @@ export default function App() {
   return (
     <div className="app">
       {banner}
+      {updateBar}
       <header className="topbar no-print">
         <div className="brand">
           <img src={LOGO} alt="Jalan" className="brand-logo" />
@@ -153,20 +186,25 @@ export default function App() {
             <button className="sync-badge" onClick={() => setHelpOpen(true)}>⏳ {waiting} {t('pendingBills')}</button>
           )}
           {!online && <span className="offline-badge">● {t('offlineLabel')}</span>}
-          <span className="who-name">{profile.full_name}</span>
-          <span className="badge">{t('role_' + profile.role)}</span>
+          <button className="who-btn" onClick={() => setAccountOpen(true)} title={t('myAccount')}>
+            <span className="who-avatar">{firstName(profile.full_name).slice(0, 1).toUpperCase()}</span>
+            <span className="who-name">{profile.full_name}</span>
+            <span className="badge">{roleLabel(profile)}</span>
+          </button>
           {installBtn}
           {themeBtn}
-          <button className="btn small ghost" onClick={() => setHelpOpen(true)}>🛟 {t('help')}</button>
-          <button className="btn small ghost" onClick={logout}>{t('logout')}</button>
+          <button className="btn small ghost" onClick={() => setHelpOpen(true)} title={t('help')}><span className="ico">🛟</span><span className="lbl"> {t('help')}</span></button>
+          <button className="btn small ghost hide-sm" onClick={logout}>{t('logout')}</button>
         </div>
       </header>
 
       <nav className="tabs no-print">
-        {TABS.map((k) => (
-          <button key={k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{t(k)}</button>
+        {TABS.map((k, i) => (
+          <button key={k} style={{ animationDelay: (i * 45) + 'ms' }} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{t(k)}</button>
         ))}
       </nav>
+      {hello && <div className="hello-toast no-print">👋 {t('welcome').split(' / ')[0]}, {firstName(profile.full_name)} · {t('welcome').split(' / ')[1]}, {firstName(profile.full_name)}</div>}
+      {TABS.length === 0 && <div className="panel muted">{t('notStaff')}</div>}
 
       <main className="content" key={refreshKey}>
         <ErrorBoundary onHelp={() => setHelpOpen(true)}>
@@ -177,6 +215,8 @@ export default function App() {
         </ErrorBoundary>
       </main>
 
+      {accountOpen && <Account profile={profile} onClose={() => setAccountOpen(false)} onLogout={logout}
+                               onSaved={(p) => setProfile({ ...profile, ...p })} />}
       {helpOpen && (
         <Help profile={profile} screen={tab} onClose={() => setHelpOpen(false)}
               onRefresh={() => { setRefreshKey((n) => n + 1); setHelpOpen(false); }} />

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as api from '@api';
 import { t, errorText } from '../i18n.js';
+import { can } from '../perms.js';
 import { money, todayIST } from '../util.js';
 import { pendingCount, onSafetyChange } from '../offline.js';
 
@@ -69,7 +70,7 @@ export default function CloseDay({ active, profile }) {
             <tr><td>{t('creditTotal')}</td><td className="num">{money(closing.udhaar_total)}</td></tr>
           </tbody>
         </table>
-        {profile.role === 'owner' && <button className="btn" disabled={busy} onClick={doReopen}>{t('reopenDay')}</button>}
+        {can(profile, 'reopen_day') && <button className="btn" disabled={busy} onClick={doReopen}>{t('reopenDay')}</button>}
         {error && <p className="error">{error}</p>}
       </section>
     );

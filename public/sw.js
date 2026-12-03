@@ -1,6 +1,6 @@
 // Keeps the app itself on the device so it opens even without internet.
 // Bills are kept separately by the app (see offline.js); this file only stores the app's own files.
-const CACHE = 'jalan-app-v4';
+const CACHE = 'jalan-app-v5';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/index.html', '/manifest.webmanifest', '/icon-192.png'])).then(() => self.skipWaiting()));
 });

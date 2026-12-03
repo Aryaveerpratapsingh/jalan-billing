@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as api from '@api';
 import { t, errorText } from '../../i18n.js';
+import { can } from '../../perms.js';
 
 const FIELDS = [
   ['max_staff_discount_pct', 'staffDiscountPct', false],
@@ -8,6 +9,7 @@ const FIELDS = [
   ['low_stock_level', 'lowStockLevel', false],
   ['upi_id', 'upiId', true],
   ['upi_name', 'upiName', true],
+  ['signup_code', 'signupCode', true],
 ];
 
 // Owner: shop settings
@@ -17,7 +19,7 @@ export default function Settings({ active, profile }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
-  const isOwner = profile.role === 'owner';
+  const isOwner = can(profile, 'settings');
 
   async function load() {
     setError('');

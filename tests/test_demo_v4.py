@@ -2,7 +2,7 @@
 import asyncio, sys
 from playwright.async_api import async_playwright
 
-URL = 'file:///home/claude/jfm-billing/app/dist-demo/index.html'
+URL = 'file:///home/claude/jalan-billing/dist-demo/index.html'
 R = []
 def check(name, ok, detail=''):
     R.append((name, bool(ok)))
@@ -29,7 +29,7 @@ async def main():
         bg = await pg.eval_on_selector('.pgroup', 'e => getComputedStyle(e).backgroundColor')
         fg = await pg.eval_on_selector('.pgroup-name', 'e => getComputedStyle(e).color')
         check('dark mode on: dark cards, light product names', theme == 'dark' and bg == 'rgb(27, 28, 43)' and fg == 'rgb(236, 236, 244)', (theme, bg, fg))
-        await pg.screenshot(path='/home/claude/jfm-tests/shots/v4_dark_newbill.png')
+        await pg.screenshot(path='/tmp/shots/v4_dark_newbill.png')
         await btn('Light / लाइट').click()
         check('light mode back', await pg.evaluate("document.documentElement.dataset.theme") == 'light')
 
@@ -187,7 +187,7 @@ async def main():
         await btn('Alerts').click()
         await pg.wait_for_selector('text=Printer not printing (test)')
         check('problem report reaches owner alerts', True)
-        await pg.screenshot(path='/home/claude/jfm-tests/shots/v4_owner_alerts.png', full_page=True)
+        await pg.screenshot(path='/tmp/shots/v4_owner_alerts.png', full_page=True)
 
         # draft survives a reload
         await tab('New Bill / नया बिल')

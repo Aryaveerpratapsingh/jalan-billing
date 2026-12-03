@@ -2,7 +2,7 @@
 import asyncio, sys
 from playwright.async_api import async_playwright
 
-URL = 'file:///home/claude/jfm-billing/app/dist-demo/index.html'
+URL = 'file:///home/claude/jalan-billing/dist-demo/index.html'
 results = []
 
 def check(name, ok, detail=''):
@@ -103,7 +103,11 @@ async def run(width, height, tag):
         check(f'[{tag}] bills list: 2 bills with billed-by and time', len(rows) == 2 and all('Billed by / बिल बनाया: Counter staff (demo)' in r and '🕒' in r for r in rows), rows)
 
         # ---------- owner ----------
-        await pg.get_by_role('button', name='Log out / लॉग आउट').click()
+        lo = pg.get_by_role('button', name='Log out / लॉग आउट')
+        if await lo.first.is_visible(): await lo.first.click()
+        else:
+            await pg.locator('.who-btn').click()
+            await pg.locator('.modal button', has_text='Log out').click()
         await pg.get_by_role('button', name='Owner / मालिक').click()
         await pg.get_by_role('button', name='Manage / प्रबंधन').click()
         await pg.locator('.manage-nav button', has_text='Customers').click()
@@ -181,9 +185,9 @@ async def run(width, height, tag):
         credit_enabled = await pg.locator('.pay', has_text='Credit / उधार').is_enabled()
         check(f'[{tag}] credit now allowed for Naya Kirana', credit_enabled)
 
-        await pg.screenshot(path=f'/home/claude/jfm-tests/shots/v3_{tag}_owner_bill.png', full_page=True)
+        await pg.screenshot(path=f'/tmp/shots/v3_{tag}_owner_bill.png', full_page=True)
         await pg.get_by_role('button', name='Manage / प्रबंधन').click()
-        await pg.screenshot(path=f'/home/claude/jfm-tests/shots/v3_{tag}_manage.png', full_page=True)
+        await pg.screenshot(path=f'/tmp/shots/v3_{tag}_manage.png', full_page=True)
         check(f'[{tag}] no console errors', not errors, errors)
         await b.close()
 
@@ -200,7 +204,7 @@ async def shots():
             await pg.locator('.pack[aria-label="Sattu Pro 500 g"]').click()
             await pg.locator('.pack[aria-label="Sattu Pro 500 g"]').click()
             await pg.fill('#cust-name', 'Sh')
-            await pg.screenshot(path=f'/home/claude/jfm-tests/shots/v3_{tag}_staff.png', full_page=(tag == 'phone'))
+            await pg.screenshot(path=f'/tmp/shots/v3_{tag}_staff.png', full_page=(tag == 'phone'))
             await ctx.close()
         await b.close()
 
