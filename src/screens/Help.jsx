@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as api from '@api';
+import { Panel } from '../Sheet.jsx';
 import { t, errorText } from '../i18n.js';
 import { money, dateIST, timeIST, todayIST } from '../util.js';
 import {
@@ -52,12 +53,7 @@ export default function Help({ profile, screen, onClose, onRefresh }) {
   }
 
   return (
-    <div className="modal-back no-print" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <h2>🛟 {t('help')}</h2>
-          <button className="btn small ghost" onClick={onClose}>✕ {t('close')}</button>
-        </div>
+    <Panel title={t('help')} icon="🛟" onClose={onClose}>
         {msg && <div className="success">✔ {msg}</div>}
         {error && <p className="error">{error}</p>}
 
@@ -122,7 +118,6 @@ export default function Help({ profile, screen, onClose, onRefresh }) {
         <div className="muted small help-foot">
           {t('thisDevice')}: {deviceId()} · {t('version')}: {APP_VERSION}{storageOk() ? '' : ' · ⚠ storage blocked'}
         </div>
-      </div>
-    </div>
+    </Panel>
   );
 }

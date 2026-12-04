@@ -1,3 +1,4 @@
+import { ENGLISH_ONLY } from './appmode.js';
 // Who may do what. The database checks every action itself; this file only
 // decides which tabs and buttons to SHOW, so people don't see things they can't use.
 export const PERM_GROUPS = [
@@ -27,7 +28,7 @@ export function withPermissions(p) {
 
 export function roleLabel(profile) {
   if (!profile) return '';
-  if (profile.role_name) return profile.role_name_hi ? `${profile.role_name} / ${profile.role_name_hi}` : profile.role_name;
+  if (profile.role_name) return profile.role_name_hi && !ENGLISH_ONLY ? `${profile.role_name} / ${profile.role_name_hi}` : profile.role_name;
   return profile.role || '';
 }
 

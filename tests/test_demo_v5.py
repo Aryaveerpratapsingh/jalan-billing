@@ -20,7 +20,7 @@ async def main():
         await pg.wait_for_selector('.auth-card')
         await pg.wait_for_timeout(900)
         txt = await pg.locator('.auth').inner_text()
-        check('login screen: logo, welcome, version 5.0.0', await pg.locator('.auth-logo').count() == 1 and 'Welcome' in txt and '5.0.0' in txt, txt[:200])
+        check('login screen: logo, welcome, version number', await pg.locator('.auth-logo').count() == 1 and 'Welcome' in txt and __import__('re').search(r'\d+\.\d+\.\d+', txt), txt[:200])
         check('login asks for username (not email)', 'Username / उपयोगकर्ता नाम' in txt and 'Email / ईमेल' not in txt)
         await pg.screenshot(path='/tmp/shots/v5_login_light.png')
 
@@ -83,13 +83,15 @@ async def main():
         await ed.locator('button', has_text='Save').click()
         await pg.wait_for_timeout(500)
         check('new role Helper listed', 'Helper / सहायक' in await pg.locator('.content').inner_text())
-        row = pg.locator('.user-row.pending', has_text='Sunil Kumar')
+        row = pg.locator('.user-item.pending', has_text='Sunil Kumar')
         await row.locator('select').select_option('helper')
         await row.locator('button', has_text='Approve').click()
         await pg.wait_for_timeout(500)
-        check('Sunil approved', await pg.locator('.user-row.pending', has_text='Sunil Kumar').count() == 0)
-        me_row = pg.locator('.user-row', has_text='Titu (demo)')
-        check("owner can't change own role (locked)", await me_row.locator('select').is_disabled())
+        check('Sunil approved', await pg.locator('.user-item.pending', has_text='Sunil Kumar').count() == 0)
+        await pg.locator('.user-item.tap', has_text='Titu (demo)').click()
+        await pg.wait_for_selector('.role-select')
+        check("owner can't change own role (locked)", await pg.locator('.role-select').is_disabled())
+        await pg.locator('.modal button', has_text='Close').click()
         await pg.screenshot(path='/tmp/shots/v5_users.png', full_page=True)
 
         # my account

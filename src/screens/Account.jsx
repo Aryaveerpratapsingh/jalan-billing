@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import * as api from '@api';
+import { Panel } from '../Sheet.jsx';
 import { t, errorText } from '../i18n.js';
 import { roleLabel } from '../perms.js';
 
@@ -28,12 +29,7 @@ export default function Account({ profile, onClose, onSaved, onLogout }) {
   };
 
   return (
-    <div className="modal-back no-print" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <h2>👤 {t('myAccount')}</h2>
-          <button className="btn small ghost" onClick={onClose}>✕ {t('close')}</button>
-        </div>
+    <Panel title={t('myAccount')} icon="👤" onClose={onClose}>
         <div className="acct-card">
           <div className="who-avatar big">{(profile.full_name || '?').slice(0, 1).toUpperCase()}</div>
           <div>
@@ -59,7 +55,6 @@ export default function Account({ profile, onClose, onSaved, onLogout }) {
         {msg && <div className="success">✔ {msg}</div>}
         {error && <p className="error">{error}</p>}
         <button className="btn danger big" onClick={onLogout}>⏻ {t('logout')}</button>
-      </div>
-    </div>
+    </Panel>
   );
 }

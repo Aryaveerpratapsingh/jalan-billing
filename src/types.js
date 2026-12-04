@@ -1,3 +1,4 @@
+import { ENGLISH_ONLY } from './appmode.js';
 // Customer types come from the database, so the owner/CMA can add, rename
 // or remove them. Every screen reads their names from here.
 import { t } from './i18n.js';
@@ -18,7 +19,7 @@ export function typeLabel(code) {
     const fixed = t('type_' + code);
     return fixed === 'type_' + code ? code : fixed;
   }
-  return x.name_hi ? `${x.name} / ${x.name_hi}` : x.name;
+  return x.name_hi && !ENGLISH_ONLY ? `${x.name} / ${x.name_hi}` : x.name;
 }
 
 // The four original types keep their colours; new ones get a neutral chip

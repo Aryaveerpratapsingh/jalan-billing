@@ -15,3 +15,7 @@ function detect() {
 export const APP = detect();
 export const IS_POS = APP === 'pos';
 export const IS_ALL = APP === 'all';
+export const IS_ADMIN = APP === 'admin';
+// The phone app (Jalan App) is used by the owner, CMA and Titu: English only.
+// The counter POS keeps English / हिन्दी for the staff.
+export const ENGLISH_ONLY = IS_ADMIN;

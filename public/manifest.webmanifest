@@ -1,7 +1,7 @@
 {
-  "name": "Jalan Admin",
-  "short_name": "Jalan Admin",
-  "description": "Jalan Flour Mills: sales, reports, rates and staff, for owners and managers",
+  "name": "Jalan App",
+  "short_name": "Jalan App",
+  "description": "Jalan Flour Mills: sales, reports, rates and team, for the owner, CMA and admin",
   "id": "/",
   "start_url": "/",
   "scope": "/",
@@ -10,7 +10,17 @@
   "background_color": "#282979",
   "theme_color": "#282979",
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
   ]
 }

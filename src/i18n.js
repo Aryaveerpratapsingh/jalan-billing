@@ -1,6 +1,9 @@
-// Every label shown in the app: English / हिन्दी (Devanagari, no Hinglish)
+// Every label shown in the app: English / हिन्दी (Devanagari, no Hinglish).
+// The phone app (Jalan App) shows English only; the counter POS shows both.
+import { ENGLISH_ONLY } from './appmode.js';
+
 const T = {
-  appName: ['Jalan Billing', 'जालान बिलिंग'],
+  appName: ['Jalan App', 'जालान ऐप'],
   billingSystem: ['Billing & Stock', 'बिलिंग और स्टॉक'],
   login: ['Log in', 'लॉग इन करें'],
   email: ['Email', 'ईमेल'],
@@ -422,7 +425,14 @@ const T = {
   updateReady: ['New version ready. Tap to update', 'नया संस्करण तैयार है। अपडेट के लिए टैप करें'],
   // v6: two apps (POS + Admin), POS machines, owner home, reports
   appPos: ['Jalan POS', 'जालान काउंटर'],
-  appAdmin: ['Jalan Admin', 'जालान एडमिन'],
+  details: ['Details', 'विवरण'],
+  showLess: ['Show less', 'कम दिखाएँ'],
+  more: ['more', 'और'],
+  permissionsN: ['permissions', 'अनुमतियाँ'],
+  thisIsYou: ['This is you. Change your own name, phone or password from Profile → My account. Your own role can only be changed by another Admin.', 'यह आप हैं। अपना नाम, फ़ोन या पासवर्ड प्रोफ़ाइल → मेरा खाता से बदलें। आपकी भूमिका कोई दूसरा एडमिन ही बदल सकता है।'],
+  ownerOnlyAdmin: ['Only an Admin (full control) can change another Admin.', 'किसी एडमिन को केवल एडमिन (पूर्ण नियंत्रण) ही बदल सकता है।'],
+  loggedOutSafely: ['You have been logged out safely.', 'आप सुरक्षित रूप से लॉग आउट हो गए हैं।'],
+  appAdmin: ['Jalan App', 'जालान ऐप'],
   appPosSub: ['Counter billing', 'काउंटर बिलिंग'],
   appAdminSub: ['Sales, reports & control', 'बिक्री, रिपोर्ट और नियंत्रण'],
   homeTab: ['Home', 'होम'],
@@ -507,7 +517,7 @@ const T = {
 export function t(key) {
   const pair = T[key];
   if (!pair) return key;
-  return `${pair[0]} / ${pair[1]}`;
+  return ENGLISH_ONLY ? pair[0] : `${pair[0]} / ${pair[1]}`;
 }
 
 // Turn database / network errors into English / हिन्दी messages
@@ -609,7 +619,7 @@ const ERRORS = [
 export function errorText(err) {
   const msg = (err && (err.message || String(err))) || '';
   for (const [needle, pair] of ERRORS) {
-    if (msg.includes(needle)) return `${pair[0]} / ${pair[1]}`;
+    if (msg.includes(needle)) return ENGLISH_ONLY ? pair[0] : `${pair[0]} / ${pair[1]}`;
   }
   return `${t('somethingWrong')}: ${msg}`;
 }

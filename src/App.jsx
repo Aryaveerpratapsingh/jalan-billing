@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as api from '@api';
 import { t } from './i18n.js';
 import { LOGO } from './brand.js';
@@ -11,7 +11,10 @@ import {
 import Login, { Splash, AuthFrame, PosPairing } from './screens/Login.jsx';
 import Home from './screens/Home.jsx';
 import Reports from './screens/Reports.jsx';
-import { IS_POS, IS_ALL } from './appmode.js';
+import { IS_POS, IS_ALL, IS_ADMIN } from './appmode.js';
+import Icon from './icons.jsx';
+import ProfileSheet from './screens/ProfileSheet.jsx';
+import { runBack } from './back.js';
 import Account from './screens/Account.jsx';
 import { can, canAny, withPermissions, roleLabel, MANAGE_SECTIONS } from './perms.js';
 import NewBill from './screens/NewBill.jsx';
@@ -37,6 +40,8 @@ const ALL_TABS = [ADMIN_TABS[0], ...POS_TABS, ...ADMIN_TABS.slice(1).filter(([k]
 const TAB_PERMS = IS_ALL ? ALL_TABS : IS_POS ? POS_TABS : ADMIN_TABS;
 const DEVICE_OK = 'jalan.posDeviceOk';
 const firstName = (n) => String(n || '').split(/[\s(]/)[0];
+const NAV_ICON = { homeTab: 'home', billsTab: 'bills', reportsTab: 'reports', creditTab: 'credit', stockTab: 'stock', manageTab: 'manage' };
+const greeting = () => { const h = Number(new Date().toLocaleString('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' })); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 const TAB_ICON = { homeTab: '🏠', newBill: '🧾', billsTab: '📋', reportsTab: '📊', creditTab: '💳', salesmanTab: '🛵', stockTab: '📦', closeDay: '🔒', manageTab: '⚙️' };
 
 // If a screen crashes, show a friendly message instead of a blank page
@@ -83,8 +88,26 @@ export default function App() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [hello, setHello] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [toast, setToast] = useState('');
+  // Netlify's free-plan badge sits in the bottom-right corner; keep our menu above it
+  useEffect(() => {
+    if (!IS_ADMIN) return undefined;
+    const look = () => {
+      const f = document.getElementById('nl-badge-frame');
+      const shown = !!f && f.offsetWidth > 0 && f.offsetHeight > 0 && getComputedStyle(f).display !== 'none' && getComputedStyle(f).visibility !== 'hidden';
+      document.body.classList.toggle('has-host-badge', shown);
+    };
+    look();
+    const mo = new MutationObserver(look);
+    mo.observe(document.body, { childList: true, subtree: false, attributes: true, attributeFilter: ['style', 'class'] });
+    const id = setInterval(look, 3000);
+    return () => { mo.disconnect(); clearInterval(id); };
+  }, []);
   useEffect(() => (api.isDemo ? undefined : watchForUpdates(() => setUpdateReady(true))), []);
   const [tab, setTab] = useState(TAB_PERMS[0][0]);
+  const tabRef = useRef(tab);
+  useEffect(() => { tabRef.current = tab; }, [tab]);
   // POS: is this counter machine approved? (remembered, so a short internet cut doesn't block the screen)
   const [deviceOk, setDeviceOk] = useState(() => { try { return !IS_POS || localStorage.getItem(DEVICE_OK) === '1'; } catch (e) { return !IS_POS; } });
   const markDevice = (ok) => { try { if (ok) localStorage.setItem(DEVICE_OK, '1'); else localStorage.removeItem(DEVICE_OK); } catch (e) { /* ignore */ } setDeviceOk(ok); };
@@ -148,7 +171,31 @@ export default function App() {
   }, [profile]);
 
   const toggleTheme = () => { const next = theme === 'dark' ? 'light' : 'dark'; setTheme(next); setThemeState(next); };
-  const logout = () => { setAccountOpen(false); setHelpOpen(false); return api.signOut(); };
+  const logout = () => {
+    setAccountOpen(false); setHelpOpen(false); setProfileOpen(false);
+    try { sessionStorage.setItem('jalan.signedOut', '1'); } catch (e) { /* ignore */ }
+    return api.signOut();
+  };
+  const flash = (m) => { setToast(m); setTimeout(() => setToast(''), 2200); };
+
+  // Phone app: the Android back button closes sheets first, then goes Home, then "press back again to exit"
+  const lastBack = useRef(0);
+  useEffect(() => {
+    if (!IS_ADMIN || !profile) return undefined;
+    const guard = () => window.history.pushState({ jalan: true }, '');
+    guard();
+    const onPop = () => {
+      if (runBack()) { guard(); return; }
+      const home = TAB_PERMS.find(([, keys]) => canAny(profile, keys));
+      if (home && tabRef.current !== home[0]) { setTab(home[0]); guard(); return; }
+      if (Date.now() - lastBack.current < 2000) { window.history.back(); return; }
+      lastBack.current = Date.now();
+      flash('Press back again to close Jalan App');
+      guard();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [profile]);
 
   const banner = api.isDemo && (
     <div className="demo-banner no-print">DEMO: dummy data, nothing is saved / डेमो: नमूना डेटा, कुछ भी सेव नहीं होता</div>
@@ -189,6 +236,64 @@ export default function App() {
     newBill: NewBill, billsTab: TodayBills, creditTab: Credit, salesmanTab: Salesman,
     stockTab: StockIn, closeDay: CloseDay, manageTab: Manage, homeTab: Home, reportsTab: Reports,
   };
+
+  if (IS_ADMIN) {
+    const first = profile.full_name ? firstName(profile.full_name) : '';
+    const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
+    return (
+      <div className="app app-admin">
+        {banner}
+        {updateBar}
+        <header className="appbar no-print">
+          <div className="appbar-left">
+            <img src={LOGO} alt="Jalan" className="appbar-logo" />
+            <div className="appbar-titles">
+              {tab === TABS[0]
+                ? <><div className="appbar-kicker">{greeting()}{first ? ', ' + first : ''}</div><h1 className="appbar-title">{today}</h1></>
+                : <><div className="appbar-kicker">Jalan App</div><h1 className="appbar-title">{t(tab)}</h1></>}
+            </div>
+          </div>
+          <div className="appbar-right">
+            {!online && <span className="pill-offline">Offline</span>}
+            <button className="avatar-btn" onClick={() => setProfileOpen(true)} aria-label="Profile">
+              <span className="who-avatar">{(first || '?').slice(0, 1).toUpperCase()}</span>
+            </button>
+          </div>
+        </header>
+        {TABS.length === 0 && <div className="panel muted">{t('notStaff')}</div>}
+        <main className="content admin-content" key={refreshKey}>
+          <ErrorBoundary onHelp={() => setHelpOpen(true)}>
+            {TABS.map((k) => {
+              const Screen = screens[k];
+              return <div key={k} hidden={tab !== k} className="screen"><Screen active={tab === k} profile={profile} goTo={setTab} /></div>;
+            })}
+          </ErrorBoundary>
+        </main>
+        <nav className="navbar no-print" aria-label="Main menu">
+          {TABS.map((k) => (
+            <button key={k} className={'nav-item' + (tab === k ? ' on' : '')} aria-label={t(k)} aria-current={tab === k ? 'page' : undefined}
+                    onClick={() => { if (tab === k) window.scrollTo({ top: 0, behavior: 'smooth' }); setTab(k); }}>
+              <span className="nav-ico"><Icon name={NAV_ICON[k] || 'home'} /></span>
+              <span className="nav-label">{t(k)}</span>
+            </button>
+          ))}
+        </nav>
+        {toast && <div className="app-toast no-print">{toast}</div>}
+        {profileOpen && (
+          <ProfileSheet profile={profile} theme={theme} onToggleTheme={toggleTheme}
+                        onAccount={() => setAccountOpen(true)} onHelp={() => setHelpOpen(true)}
+                        installEvt={installEvt} onInstall={() => { installEvt.prompt(); setInstallEvt(null); }}
+                        onLogout={logout} onClose={() => setProfileOpen(false)} />
+        )}
+        {accountOpen && <Account profile={profile} onClose={() => setAccountOpen(false)} onLogout={logout}
+                                 onSaved={(p) => setProfile({ ...profile, ...p })} />}
+        {helpOpen && (
+          <Help profile={profile} screen={tab} onClose={() => setHelpOpen(false)}
+                onRefresh={() => { setRefreshKey((n) => n + 1); setHelpOpen(false); }} />
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className={'app ' + (IS_POS ? 'app-pos' : 'app-admin')}>

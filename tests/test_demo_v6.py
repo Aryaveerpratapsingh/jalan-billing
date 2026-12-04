@@ -65,13 +65,13 @@ async def main():
         await pg.goto(BASE + '?app=admin')
         await pg.wait_for_selector('.auth-card'); await pg.wait_for_timeout(400)
         txt = await pg.locator('.auth-card').inner_text()
-        check('Admin: login card says Jalan Admin', 'Jalan Admin' in txt)
+        check('Admin: login card says Jalan App', 'Jalan App' in txt)
         await login(pg, 'counter')
         err = await pg.locator('.auth-error').inner_text() if await pg.locator('.auth-error').count() else ''
         check('Admin: counter staff refused on the phone app', "only on the shop's counter POS" in err, err)
         await login(pg, 'titu')
-        await pg.wait_for_selector('.topbar')
-        tb = await tabs(pg)
+        await pg.wait_for_selector('.appbar')
+        tb = [x.strip() for x in await pg.locator('.nav-item .nav-label').all_inner_texts()]
         check('Admin: tabs are Home, Bills, Reports, Credit, Stock, Manage (no New Bill)', tb == ['Home', 'Bills', 'Reports', 'Credit', 'Stock', 'Manage'], tb)
         await pg.wait_for_selector('.hero-card')
         home = await pg.locator('.home').inner_text()
@@ -80,10 +80,10 @@ async def main():
         await pg.screenshot(path='/tmp/shots/v6_home.png', full_page=True)
         await pg.locator('.todo-row', has_text='accounts waiting').click()
         await pg.wait_for_timeout(400)
-        check('Home: tapping a to-do opens Manage', 'on' in (await pg.locator('.tab', has_text='Manage').get_attribute('class')))
+        check('Home: tapping a to-do opens Manage', 'on' in (await pg.locator('.nav-item', has_text='Manage').get_attribute('class')))
 
         # reports
-        await pg.locator('.tab', has_text='Reports').click()
+        await pg.locator('.nav-item', has_text='Reports').click()
         await pg.wait_for_selector('.date-range')
         await pg.locator('.date-range input').nth(0).fill('2026-01-01')
         await pg.locator('.date-range button').click()
@@ -96,13 +96,14 @@ async def main():
         await pg.screenshot(path='/tmp/shots/v6_reports.png', full_page=True)
 
         # manage: POS machines + role where
-        await pg.locator('.tab', has_text='Manage').click()
-        chips = [x.split(' / ')[0] for x in await pg.locator('.fam-chip').all_inner_texts()]
-        check('Manage has POS machines section', 'POS machines' in chips, chips)
-        await pg.locator('.fam-chip', has_text='POS machines').click()
+        await pg.locator('.nav-item', has_text='Manage').click()
+        rows = await pg.locator('.manage-menu .menu-row').all_inner_texts()
+        check('Manage has POS machines section', any('POS machines' in r for r in rows), rows)
+        await pg.locator('.menu-row', has_text='POS machines').click()
         await pg.wait_for_timeout(400)
         check('POS machines: empty list explains how to add one', 'Open /pos on the counter machine' in await pg.locator('.content').inner_text())
-        await pg.locator('.fam-chip', has_text='Users & roles').click()
+        await pg.locator('.subpage-head .icon-btn').click()
+        await pg.locator('.menu-row', has_text='Users & roles').click()
         await pg.wait_for_selector('.role-card')
         roles_txt = await pg.locator('.content').inner_text()
         check('Roles show where each can log in (Counter staff = POS only)', 'Counter POS only' in roles_txt)
@@ -118,9 +119,9 @@ async def main():
 
         # phone width: bottom tab bar
         await pg.set_viewport_size({'width': 390, 'height': 844})
-        await pg.locator('.tab', has_text='Home').click()
+        await pg.locator('.nav-item', has_text='Home').click()
         await pg.wait_for_timeout(900)
-        box = await pg.locator('.tabs').bounding_box()
+        box = await pg.locator('.navbar').bounding_box()
         check('Phone: Admin tabs sit at the bottom', box and box['y'] > 700, box)
         await pg.screenshot(path='/tmp/shots/v6_home_phone.png')
         check('no page errors', not errors, errors[:3])

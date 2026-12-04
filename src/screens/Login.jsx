@@ -82,7 +82,10 @@ export default function Login({ actions, recovery, linkError, onRecoveryDone, on
   const [f, setF] = useState({ full_name: '', username: '', email: '', phone: '', code: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(linkError ? t('linkExpired') : '');
-  const [done, setDone] = useState('');
+  const [done, setDone] = useState(() => {
+    try { if (sessionStorage.getItem('jalan.signedOut')) { sessionStorage.removeItem('jalan.signedOut'); return t('loggedOutSafely'); } } catch (e) { /* ignore */ }
+    return '';
+  });
   const [shake, setShake] = useState(0);
 
   const go = (m) => { setMode(m); setError(''); setDone(''); setPassword(''); setPassword2(''); };

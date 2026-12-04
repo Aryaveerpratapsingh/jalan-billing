@@ -37,7 +37,10 @@ export default function Home({ active, goTo }) {
   return (
     <div className="home">
       <div className="home-head">
-        <input type="date" value={date} max={todayIST()} onChange={(e) => setDate(e.target.value)} />
+        <label className="date-chip" title="Choose a date">
+          📅 {date === todayIST() ? 'Today' : new Date(date + 'T12:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })} ▾
+          <input type="date" value={date} max={todayIST()} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Choose a date" />
+        </label>
         <button className="btn small" disabled={busy} onClick={() => load()}>{busy ? '…' : '↻'} {t('refresh')}</button>
       </div>
       {error && <p className="error">{error}</p>}
@@ -88,7 +91,7 @@ export default function Home({ active, goTo }) {
         {todo.length === 0 && <div className="all-clear">✅ {t('allClear')}</div>}
         {todo.map(([n, k, tab]) => (
           <button key={k} className="todo-row" onClick={() => tab && goTo && goTo(tab)} disabled={!tab}>
-            <span className="todo-n">{n}</span><span>{en(k)}<span className="muted small"> · {hi(k)}</span></span>
+            <span className="todo-n">{n}</span><span>{en(k)}{hi(k) && <span className="muted small"> · {hi(k)}</span>}</span>
             {tab && <span className="todo-go">›</span>}
           </button>
         ))}
