@@ -437,7 +437,7 @@ export async function loadCatalog() {
     customers: db.customers.filter((c) => c.active).map(({ past, ...c }) => ({ ...c, bills_90d: past + billsFor(c.id) }))
       .sort((a, b) => b.bills_90d - a.bills_90d || a.name.localeCompare(b.name)),
     products: db.products.filter((p) => p.active).map(({ base, ...p }) => p),
-    prices: db.products.flatMap((p) => Object.keys(db.factor).map((tp) => ({ product_id: p.id, customer_type: tp, rate: rate(p.id, tp) }))),
+    prices: db.products.flatMap((p) => Object.keys(db.factor).map((tp) => ({ product_id: p.id, customer_type: tp, rate: rate(p.id, tp) }))).filter((x) => x.rate > 0),
     stock: Object.entries(db.stock).map(([id, qty]) => ({ product_id: Number(id), qty })),
     types, schemes: db.schemes.filter((s) => s.active).map((s) => ({ ...s })), settings: { ...db.settings },
     maxStaffDiscountPct: db.settings.max_staff_discount_pct,
@@ -502,7 +502,7 @@ export async function createBill({ customerId, newCustomer, paymentMode, items, 
   const lines = items.map((it) => {
     if (!(Number(it.qty) > 0)) fail('Quantity must be more than 0');
     const r = rate(it.product_id, cust.customer_type);
-    if (r == null) fail('No rate set for product');
+    if (!(r > 0)) fail('No rate set for product');
     return { product_id: it.product_id, qty: Number(it.qty), rate: r, amount: round2(Number(it.qty) * r), is_free: false };
   });
   const subtotal = round2(lines.reduce((s, l) => s + l.amount, 0));
@@ -932,9 +932,51 @@ export async function updateProduct(id, fields) {
   Object.assign(p, fields);
 }
 export async function productChanges(limit = 30) { await pause(); return productLog.slice(0, limit).map((x) => ({ ...x })); }
+// Products & rates in one go (same rules as save_product in the database)
+export async function saveProduct(id, f, rates) {
+  await pause();
+  needPerm('rates');
+  const name = String(f.name || '').trim().replace(/\s+/g, ' '); const pack = String(f.pack_size || '').trim().replace(/\s+/g, ' ');
+  if (!name) fail('Type the product name');
+  if (!pack) fail('Type the pack size (for example 1 kg)');
+  const gst = f.gst_rate === '' || f.gst_rate == null ? null : Number(f.gst_rate);
+  if (gst != null && (gst < 0 || gst > 28)) fail('GST % must be between 0 and 28');
+  if (db.products.some((p) => p.id !== id && p.name.toLowerCase() === name.toLowerCase() && p.pack_size.toLowerCase() === pack.toLowerCase())) fail('DUPLICATE_PRODUCT');
+  const fields = { name, pack_size: pack, unit: f.unit || 'pcs', category: f.category || null, pack_per_carton: Number(f.pack_per_carton) > 1 ? Number(f.pack_per_carton) : null,
+    barcode: f.barcode || null, gst_rate: gst, hsn_code: String(f.hsn_code || '').replace(/\D/g, '') || null };
+  if (id == null) {
+    id = Math.max(...db.products.map((p) => p.id)) + 1;
+    db.products.push({ id, active: true, ...fields, base: 0 }); db.stock[id] = 0;
+  } else {
+    const p = db.products.find((x) => x.id === id); if (!p) fail('Product not found');
+    const log = (field, o, n) => { if (String(o ?? '') !== String(n ?? '')) productLog.unshift({ id: productLog.length + 1, product_id: id, field, old_value: o == null ? null : String(o), new_value: n == null ? null : String(n), by_name: profile.full_name, at: new Date().toISOString() }); };
+    log('GST %', p.gst_rate, fields.gst_rate); log('HSN', p.hsn_code, fields.hsn_code);
+    log('Name / pack', p.name + ' ' + p.pack_size, name + ' ' + pack);
+    Object.assign(p, fields);
+  }
+  Object.entries(rates || {}).forEach(([tp, v]) => {
+    const n = v === '' || v == null ? 0 : round2(Number(v));
+    if ((rate(id, tp) || 0) !== n) db.rateOverride[id + '|' + tp] = n > 0 ? n : 0;
+  });
+  return id;
+}
+export async function productUsage() {
+  await pause();
+  return db.products.map((p) => ({ product_id: p.id, uses: db.items.filter((x) => x.product_id === p.id).length + (db.stock[p.id] ? 1 : 0)
+    + db.schemes.filter((s) => s.product_id === p.id || s.free_product_id === p.id).length }));
+}
+export async function deleteProduct(id) {
+  await pause();
+  needPerm('rates');
+  const u = (await productUsage()).find((x) => x.product_id === id);
+  if (!u) fail('Product not found');
+  if (u.uses > 0) fail('PRODUCT_USED');
+  db.products = db.products.filter((p) => p.id !== id);
+  Object.keys(db.rateOverride).filter((k) => k.startsWith(id + '|')).forEach((k) => delete db.rateOverride[k]);
+}
 export async function allPrices() {
   await pause();
-  return db.products.flatMap((p) => db.types.map((tp) => ({ product_id: p.id, customer_type: tp.code, rate: rate(p.id, tp.code) }))).filter((x) => x.rate != null);
+  return db.products.flatMap((p) => db.types.map((tp) => ({ product_id: p.id, customer_type: tp.code, rate: rate(p.id, tp.code) }))).filter((x) => x.rate > 0);
 }
 export async function setRate(productId, type, value) {
   await pause();

@@ -1,23 +1,201 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import * as api from '@api';
 import { t, errorText } from '../../i18n.js';
 import { activeTypes, typeLabel } from '../../types.js';
 import { pctText } from '../../gst.js';
+import { money } from '../../util.js';
+import { Panel } from '../../Sheet.jsx';
+import { ENGLISH_ONLY } from '../../appmode.js';
 
-const UNITS = [['pcs', 'Pack / piece'], ['bag', 'Bag'], ['kg', 'Kg (loose, by weight)']];
-const gstIn = (v) => v.replace(/[^0-9.]/g, '').slice(0, 5);
+// Products & rates — one card per product; tap it to change everything about it in one form.
+// Made simple after the CMA's first try (4 Dec 2026): no separate rate grid, a clear Stop selling vs Delete.
 
+const L = (en, hi) => (ENGLISH_ONLY ? en : `${en} / ${hi}`);
+const SOLD_AS = [['pcs', L('Pack', 'पैक'), L('Rate per pack', 'प्रति पैक दर')], ['bag', L('Bag', 'बोरी'), L('Rate per bag', 'प्रति बोरी दर')], ['kg', L('Loose (kg)', 'खुला (किलो)'), L('Rate per kg', 'प्रति किलो दर')]];
+const PACKS = ['200 g', '500 g', '1 kg', '2 kg', '5 kg', '10 kg', '25 kg', '50 kg'];
+const GSTS = [0, 5, 12, 18];
 const CATS = ['besan', 'sattu', 'lalghora', 'flour', 'mix', 'other'];
+const num = (v) => String(v).replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 9);
+const unitWord = (u) => (u === 'kg' ? L('per kg', 'प्रति किलो') : u === 'bag' ? L('per bag', 'प्रति बोरी') : L('per pack', 'प्रति पैक'));
 
-// Owner / CMA: products (carton size, category, barcode) and the rate grid
+function friendly(e) {
+  const m = (e && e.message) || '';
+  if (m.includes('DUPLICATE_PRODUCT')) return L('A product with this name and pack size already exists.', 'इस नाम और पैक का उत्पाद पहले से है।');
+  if (m.includes('PRODUCT_USED')) return L('This product is already on bills or stock, so it can only be stopped, not deleted.', 'यह उत्पाद बिल/स्टॉक में है, इसे केवल बंद किया जा सकता है।');
+  return errorText(e);
+}
+
+function ProductForm({ product, rates, uses, changes, onClose, onSaved }) {
+  const types = activeTypes();
+  const isNew = !product;
+  const [f, setF] = useState(() => (product
+    ? { name: product.name, pack_size: product.pack_size, unit: product.unit || 'pcs', category: product.category || 'other',
+        gst_rate: product.gst_rate == null ? '' : String(Number(product.gst_rate)), hsn_code: product.hsn_code || '',
+        pack_per_carton: product.pack_per_carton ? String(product.pack_per_carton) : '', barcode: product.barcode || '' }
+    : { name: '', pack_size: '', unit: 'pcs', category: 'other', gst_rate: '', hsn_code: '', pack_per_carton: '', barcode: '' }));
+  const [r, setR] = useState(() => Object.fromEntries(types.map((x) => [x.code, rates[x.code] != null ? String(rates[x.code]) : ''])));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [confirmDel, setConfirmDel] = useState(false);
+  const set = (k, v) => setF((o) => ({ ...o, [k]: v }));
+  const customGst = f.gst_rate !== '' && !GSTS.includes(Number(f.gst_rate));
+  const [gstOther, setGstOther] = useState(customGst);
+  const filled = types.filter((x) => Number(r[x.code]) > 0);
+  const firstRate = filled.length ? r[filled[0].code] : '';
+  const soldAs = SOLD_AS.find(([k]) => k === f.unit) || SOLD_AS[0];
+  const problems = [];
+  if (!f.name.trim()) problems.push(L('Type the product name', 'उत्पाद का नाम लिखें'));
+  if (!f.pack_size.trim()) problems.push(L('Choose or type the pack size', 'पैक साइज़ चुनें या लिखें'));
+  if (filled.length === 0) problems.push(L('Give at least one rate', 'कम से कम एक दर दें'));
+  if (f.gst_rate !== '' && Number(f.gst_rate) > 28) problems.push(L('GST % must be 28 or less', 'GST % 28 या कम हो'));
+
+  async function save() {
+    setBusy(true); setError('');
+    try {
+      await api.saveProduct(product ? product.id : null, { ...f, category: f.category === 'other' ? 'other' : f.category }, r);
+      onSaved(isNew ? L(`Added ${f.name.trim()} ${f.pack_size.trim()}`, `${f.name.trim()} ${f.pack_size.trim()} जोड़ा गया`) : L('Saved', 'सेव हो गया'));
+    } catch (e) { setError(friendly(e)); setBusy(false); }
+  }
+  async function setActive(on) {
+    setBusy(true); setError('');
+    try { await api.updateProduct(product.id, { active: on }); onSaved(on ? L('Selling again', 'फिर से बिक्री में') : L('Stopped — hidden from billing', 'बंद — बिलिंग में नहीं दिखेगा')); }
+    catch (e) { setError(friendly(e)); setBusy(false); }
+  }
+  async function del() {
+    setBusy(true); setError('');
+    try { await api.deleteProduct(product.id); onSaved(L(`Deleted ${product.name} ${product.pack_size}`, `${product.name} ${product.pack_size} हटाया गया`)); }
+    catch (e) { setError(friendly(e)); setBusy(false); setConfirmDel(false); }
+  }
+
+  return (
+    <Panel title={isNew ? L('Add product', 'उत्पाद जोड़ें') : `${product.name} ${product.pack_size}`} icon="📦" onClose={onClose}>
+      <div className="pform">
+        {product && !product.active && <div className="pf-stopped">⏸ {L('Stopped — not shown in billing', 'बंद — बिलिंग में नहीं दिखता')}</div>}
+
+        <div className="pf-step"><span className="pf-n">1</span>{L('Product', 'उत्पाद')}</div>
+        <label className="pf-field">{L('Name', 'नाम')}
+          <input value={f.name} placeholder={L('e.g. Besan', 'जैसे बेसन')} onChange={(e) => set('name', e.target.value)} autoFocus={isNew} />
+        </label>
+        <div className="pf-field">{L('Pack size', 'पैक साइज़')}
+          <div className="chips">
+            {PACKS.map((p) => <button key={p} type="button" className={'chip' + (f.pack_size === p ? ' on' : '')} onClick={() => set('pack_size', p)}>{p}</button>)}
+          </div>
+          <input value={f.pack_size} placeholder={L('or type, e.g. 750 g', 'या लिखें, जैसे 750 g')} onChange={(e) => set('pack_size', e.target.value)} aria-label="Pack size" />
+        </div>
+        <div className="pf-field">{L('Sold as', 'कैसे बिकता है')}
+          <div className="seg3">
+            {SOLD_AS.map(([k, l]) => <button key={k} type="button" className={'seg-btn' + (f.unit === k ? ' on' : '')} onClick={() => set('unit', k)}>{l}</button>)}
+          </div>
+          {f.unit === 'kg' && <div className="muted small">{L('Loose: weighed on the scale; quantity can be 2.5 kg etc.', 'खुला: तराज़ू पर तौलकर; मात्रा 2.5 किलो आदि हो सकती है')}</div>}
+        </div>
+        <div className="pf-field">{L('Group', 'समूह')}
+          <div className="chips">
+            {CATS.map((c) => <button key={c} type="button" className={'chip' + (f.category === c ? ' on' : '')} onClick={() => set('category', c)}>{t('fam_' + c)}</button>)}
+          </div>
+        </div>
+
+        <div className="pf-step"><span className="pf-n">2</span>{L('Rates', 'दरें')} <span className="muted small">· {soldAs[2]}</span></div>
+        <p className="muted small pf-hint">{L('Fill the rate for each type of customer. Leave empty if you don\'t sell to them.', 'हर प्रकार के ग्राहक की दर भरें। जिसे नहीं बेचते, खाली छोड़ें।')}</p>
+        <div className="pf-rates">
+          {types.map((x) => (
+            <label key={x.code} className={'pf-rate' + (Number(r[x.code]) > 0 ? ' set' : '')}>
+              <span className="pf-rate-type">{typeLabel(x.code)}</span>
+              <span className="pf-rate-in"><span>₹</span>
+                <input inputMode="decimal" value={r[x.code]} placeholder={L('not sold', 'नहीं बिकता')}
+                       onChange={(e) => setR({ ...r, [x.code]: num(e.target.value) })} aria-label={`${typeLabel(x.code)} rate`} />
+              </span>
+              {rates[x.code] != null && Number(r[x.code]) !== Number(rates[x.code]) && (
+                <span className="pf-was">{L('was', 'पहले')} {money(rates[x.code])}</span>
+              )}
+            </label>
+          ))}
+        </div>
+        {firstRate && filled.length < types.length && (
+          <button type="button" className="btn small ghost" onClick={() => setR(Object.fromEntries(types.map((x) => [x.code, r[x.code] || firstRate])))}>
+            {L(`Use ₹${firstRate} for the empty ones`, `खाली में ₹${firstRate} भरें`)}
+          </button>
+        )}
+
+        <div className="pf-step"><span className="pf-n">3</span>GST</div>
+        <div className="chips">
+          {GSTS.map((g) => <button key={g} type="button" className={'chip' + (!gstOther && f.gst_rate !== '' && Number(f.gst_rate) === g ? ' on' : '')} onClick={() => { setGstOther(false); set('gst_rate', String(g)); }}>{g}%</button>)}
+          <button type="button" className={'chip' + (gstOther ? ' on' : '')} onClick={() => { setGstOther(true); set('gst_rate', ''); }}>{L('Other', 'अन्य')}</button>
+        </div>
+        {gstOther && <input inputMode="decimal" value={f.gst_rate} placeholder="GST %" onChange={(e) => set('gst_rate', num(e.target.value).slice(0, 5))} aria-label="GST %" />}
+        {f.gst_rate === '' && !gstOther && <div className="muted small">{L('No GST chosen — bills will show 0% for this product.', 'GST नहीं चुना — इस उत्पाद पर 0% लगेगा।')}</div>}
+        <label className="pf-field">{L('HSN code (from the CMA)', 'HSN कोड (CMA से)')}
+          <input inputMode="numeric" value={f.hsn_code} placeholder={L('e.g. 11061000', 'जैसे 11061000')} onChange={(e) => set('hsn_code', e.target.value.replace(/[^0-9]/g, '').slice(0, 8))} />
+        </label>
+
+        <details className="pf-more">
+          <summary>{L('More (optional): carton size, barcode', 'और (वैकल्पिक): कार्टन, बारकोड')}</summary>
+          <label className="pf-field">{t('cartonSize')}<input inputMode="numeric" value={f.pack_per_carton} onChange={(e) => set('pack_per_carton', e.target.value.replace(/[^0-9]/g, ''))} /></label>
+          <label className="pf-field">{t('barcode')}<input value={f.barcode} onChange={(e) => set('barcode', e.target.value.trim())} /></label>
+        </details>
+
+        {error && <p className="error">{error}</p>}
+        {problems.length > 0 && !busy && <div className="muted small pf-todo">{L('To save:', 'सेव करने के लिए:')} {problems.join(' · ')}</div>}
+        <div className="pf-actions">
+          <button className="btn ghost" onClick={onClose}>{t('cancel')}</button>
+          <button className="btn primary" disabled={busy || problems.length > 0} onClick={save}>{busy ? '…' : isNew ? L('Add product', 'उत्पाद जोड़ें') : L('Save changes', 'बदलाव सेव करें')}</button>
+        </div>
+
+        {product && (
+          <div className="pf-danger">
+            <div className="pf-step small-step">{L('Stop selling or delete', 'बिक्री बंद या हटाएँ')}</div>
+            {product.active ? (
+              <div className="pf-opt">
+                <div><b>{L('Stop selling', 'बिक्री बंद करें')}</b><div className="muted small">{L('Hides it from billing. Old bills and stock stay. You can start again any time.', 'बिलिंग से हट जाएगा। पुराने बिल/स्टॉक रहेंगे। कभी भी फिर शुरू कर सकते हैं।')}</div></div>
+                <button className="btn" disabled={busy} onClick={() => setActive(false)}>⏸ {L('Stop', 'बंद करें')}</button>
+              </div>
+            ) : (
+              <div className="pf-opt">
+                <div><b>{L('Start selling again', 'फिर से बेचें')}</b><div className="muted small">{L('Shows it in billing again with its saved rates.', 'सेव दरों के साथ बिलिंग में फिर दिखेगा।')}</div></div>
+                <button className="btn primary" disabled={busy} onClick={() => setActive(true)}>▶ {L('Start', 'शुरू करें')}</button>
+              </div>
+            )}
+            <div className="pf-opt">
+              <div><b>{L('Delete product', 'उत्पाद हटाएँ')}</b>
+                <div className="muted small">{uses > 0
+                  ? L(`Can't delete: it is used in ${uses} bill/stock entr${uses === 1 ? 'y' : 'ies'} (needed for records). Use Stop instead.`, `नहीं हटा सकते: ${uses} बिल/स्टॉक में है। इसे बंद करें।`)
+                  : L('Removes it completely. Only for products never billed (e.g. added by mistake).', 'पूरी तरह हटाता है। केवल कभी न बिके उत्पाद के लिए।')}</div></div>
+              {uses === 0 && !confirmDel && <button className="btn danger" disabled={busy} onClick={() => setConfirmDel(true)}>🗑 {L('Delete', 'हटाएँ')}</button>}
+            </div>
+            {confirmDel && (
+              <div className="pf-confirm">
+                <b>{L(`Delete ${product.name} ${product.pack_size} forever?`, `${product.name} ${product.pack_size} हमेशा के लिए हटाएँ?`)}</b>
+                <div className="muted small">{L('Its rates go too. This cannot be undone.', 'इसकी दरें भी हटेंगी। वापस नहीं होगा।')}</div>
+                <div className="row-btns">
+                  <button className="btn ghost" onClick={() => setConfirmDel(false)}>{L('Keep it', 'रहने दें')}</button>
+                  <button className="btn danger" disabled={busy} onClick={del}>{L('Yes, delete', 'हाँ, हटाएँ')}</button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {changes.length > 0 && (
+          <div className="pf-history">
+            <div className="pf-step small-step">{L('Changes to this product', 'इस उत्पाद के बदलाव')}</div>
+            {changes.slice(0, 8).map((c) => (
+              <div key={c.id} className="muted small">{c.field}: {c.old_value || '—'} → <b>{c.new_value || '—'}</b> · {c.by_name || ''} · {new Date(c.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}</div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+// Owner / CMA: all products with their rates
 export default function Products({ active }) {
   const [products, setProducts] = useState(null);
-  const [rates, setRates] = useState({});      // "pid|type" -> rate in the database
-  const [edits, setEdits] = useState({});      // "pid|type" -> typed value
-  const [row, setRow] = useState(null);        // product being edited
-  const [add, setAdd] = useState({ name: '', pack_size: '', unit: 'pcs', category: 'other', pack_per_carton: '', gst_rate: '', hsn_code: '' });
+  const [rates, setRates] = useState({});   // pid -> { TYPE: rate }
+  const [usage, setUsage] = useState({});   // pid -> uses
   const [changes, setChanges] = useState([]);
-  const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState('');
+  const [show, setShow] = useState('selling');
+  const [open, setOpen] = useState(null);   // product object, or 'new'
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
 
@@ -25,146 +203,86 @@ export default function Products({ active }) {
     setError('');
     try {
       await api.listCustomerTypes();
-      const [p, pr, ch] = await Promise.all([api.listProducts(), api.allPrices(), api.productChanges ? api.productChanges(20).catch(() => []) : []]);
-      setProducts(p); setChanges(ch || []);
+      const [p, pr, u, ch] = await Promise.all([api.listProducts(), api.allPrices(), api.productUsage().catch(() => []), api.productChanges(200).catch(() => [])]);
       const m = {};
-      pr.forEach((x) => { m[x.product_id + '|' + x.customer_type] = Number(x.rate); });
-      setRates(m);
-      setEdits({});
+      pr.forEach((x) => { (m[x.product_id] = m[x.product_id] || {})[x.customer_type] = Number(x.rate); });
+      setProducts(p); setRates(m); setChanges(ch || []);
+      setUsage(Object.fromEntries((u || []).map((x) => [x.product_id, Number(x.uses)])));
     } catch (e) { setError(errorText(e)); }
   }
   useEffect(() => { if (active) load(); }, [active]);
 
-  async function run(fn, ok) {
-    setBusy(true); setError(''); setMsg('');
-    try { await fn(); await load(); setMsg(ok); return true; } catch (e) { setError(errorText(e)); return false; } finally { setBusy(false); }
-  }
+  const types = activeTypes();
+  const missing = (p) => types.filter((x) => !(rates[p.id] && rates[p.id][x.code] > 0));
+  const list = useMemo(() => {
+    if (!products) return [];
+    const s = q.trim().toLowerCase();
+    return products
+      .filter((p) => (show === 'stopped' ? !p.active : show === 'missing' ? p.active && missing(p).length > 0 : p.active))
+      .filter((p) => !s || `${p.name} ${p.pack_size} ${p.hsn_code || ''} ${p.barcode || ''}`.toLowerCase().includes(s))
+      .sort((a, b) => a.name.localeCompare(b.name) || a.pack_size.localeCompare(b.pack_size, undefined, { numeric: true }));
+  }, [products, rates, q, show]);
 
   if (!products) return <div className="panel muted">{error || t('loading')}</div>;
-  const types = activeTypes();
-  const changed = Object.entries(edits).filter(([k, v]) => v !== '' && Number(v) > 0 && Number(v) !== rates[k]);
+  const nSelling = products.filter((p) => p.active).length;
+  const nStopped = products.length - nSelling;
+  const nMissing = products.filter((p) => p.active && missing(p).length > 0).length;
 
   return (
-    <div>
+    <div className="prods">
       {msg && <div className="success">✔ {msg}</div>}
       {error && <p className="error">{error}</p>}
-      <section className="panel">
-        <h2>{t('rate')}</h2>
-        <p className="muted small">{t('ratesNote')}</p>
-        <div className="table-scroll">
-          <table className="stock-table rate-grid">
-            <thead><tr><th>{t('product')}</th>{types.map((x) => <th key={x.code}>{typeLabel(x.code)}</th>)}</tr></thead>
-            <tbody>
-              {products.filter((p) => p.active).map((p) => (
-                <tr key={p.id}>
-                  <td>{p.name} <b>{p.pack_size}</b></td>
-                  {types.map((x) => {
-                    const k = p.id + '|' + x.code;
-                    const v = k in edits ? edits[k] : (rates[k] != null ? String(rates[k]) : '');
-                    return (
-                      <td key={x.code}>
-                        <input className={'rate-in' + (k in edits && Number(edits[k]) !== rates[k] ? ' dirty' : '')} inputMode="decimal"
-                               placeholder={t('noRate')} value={v} onChange={(e) => setEdits({ ...edits, [k]: e.target.value.replace(/[^0-9.]/g, '') })} />
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <button className="btn primary" disabled={busy || changed.length === 0}
-                onClick={() => run(async () => { for (const [k, v] of changed) { const [pid, type] = k.split('|'); await api.setRate(Number(pid), type, Number(v)); } }, t('ratesSaved'))}>
-          {t('saveRates')} {changed.length > 0 ? `(${changed.length})` : ''}
-        </button>
-      </section>
+      <div className="prods-top">
+        <input className="prods-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={L('Search products', 'उत्पाद खोजें')} aria-label="Search products" />
+        <button className="btn primary prods-add" onClick={() => { setMsg(''); setOpen('new'); }}>＋ {L('Add product', 'उत्पाद जोड़ें')}</button>
+      </div>
+      <div className="fam-chips">
+        <button className={'fam-chip' + (show === 'selling' ? ' on' : '')} onClick={() => setShow('selling')}>{L('Selling', 'बिक्री में')} ({nSelling})</button>
+        {nMissing > 0 && <button className={'fam-chip warn' + (show === 'missing' ? ' on' : '')} onClick={() => setShow('missing')}>⚠ {L('Missing rates', 'दर बाकी')} ({nMissing})</button>}
+        <button className={'fam-chip' + (show === 'stopped' ? ' on' : '')} onClick={() => setShow('stopped')}>{L('Stopped', 'बंद')} ({nStopped})</button>
+      </div>
 
-      <section className="panel">
-        <h2>{t('productsRates')}</h2>
-        {row ? (
-          <div className="medit">
-            <label>{t('productName')}<input value={row.name} onChange={(e) => setRow({ ...row, name: e.target.value })} /></label>
-            <label>{t('packSize')}<input value={row.pack_size} onChange={(e) => setRow({ ...row, pack_size: e.target.value })} /></label>
-            <label>{t('category')}
-              <select value={row.category || 'other'} onChange={(e) => setRow({ ...row, category: e.target.value })}>
-                {CATS.map((c) => <option key={c} value={c}>{t('fam_' + c)}</option>)}
-              </select>
-            </label>
-            <label>Sold as
-              <select value={row.unit || 'pcs'} onChange={(e) => setRow({ ...row, unit: e.target.value })}>
-                {UNITS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-              </select>
-            </label>
-            <label>{t('gstPct')}<input inputMode="decimal" placeholder="e.g. 5" value={row.gst_rate == null ? '' : String(row.gst_rate)} onChange={(e) => setRow({ ...row, gst_rate: gstIn(e.target.value) })} /></label>
-            <label>{t('hsnCode')}<input inputMode="numeric" value={row.hsn_code || ''} onChange={(e) => setRow({ ...row, hsn_code: e.target.value.replace(/[^0-9]/g, '').slice(0, 8) })} /></label>
-            <label>{t('cartonSize')}<input inputMode="numeric" value={row.pack_per_carton || ''} onChange={(e) => setRow({ ...row, pack_per_carton: e.target.value.replace(/[^0-9]/g, '') })} /></label>
-            <label>{t('barcode')}<input value={row.barcode || ''} onChange={(e) => setRow({ ...row, barcode: e.target.value.trim() })} /></label>
-            <label className="check"><input type="checkbox" checked={row.active} onChange={(e) => setRow({ ...row, active: e.target.checked })} /> {t('activeLabel')}</label>
-            <div className="row-btns">
-              <button className="btn ghost" onClick={() => setRow(null)}>{t('cancel')}</button>
-              <button className="btn primary" disabled={busy || !row.name.trim() || !row.pack_size.trim() || (row.gst_rate !== '' && row.gst_rate != null && Number(row.gst_rate) > 28)}
-                      onClick={async () => {
-                        const ok = await run(() => api.updateProduct(row.id, {
-                          name: row.name.trim(), pack_size: row.pack_size.trim(), category: row.category || null, active: row.active,
-                          pack_per_carton: Number(row.pack_per_carton) > 1 ? Number(row.pack_per_carton) : null, barcode: row.barcode || null,
-                          unit: row.unit || 'pcs', gst_rate: row.gst_rate === '' || row.gst_rate == null ? null : Number(row.gst_rate), hsn_code: row.hsn_code || null,
-                        }), t('saved'));
-                        if (ok) setRow(null);
-                      }}>{t('save')}</button>
-            </div>
-          </div>
-        ) : (
-          <div className="bill-list">
-            {products.map((p) => (
-              <button key={p.id} className={'bill-row' + (p.active ? '' : ' cancelled')} onClick={() => { setMsg(''); setRow({ ...p }); }}>
-                <div className="bill-left"><div className="bold">{p.name} {p.pack_size}</div>
-                  <div className="muted small">{t('fam_' + (p.category || 'other'))} · {p.unit === 'kg' ? 'by kg' : p.unit === 'bag' ? 'bag' : 'pack'} · GST {p.gst_rate == null ? 'not set' : pctText(p.gst_rate)}{p.hsn_code ? ` · HSN ${p.hsn_code}` : ''}{p.pack_per_carton ? ` · ${t('carton')} ${p.pack_per_carton}` : ''}{p.barcode ? ` · ${p.barcode}` : ''}</div>
-                </div>
-                <div className="right muted small">{t('edit')}</div>
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="madd">
-          <div className="label">{t('addProduct')}</div>
-          <div className="madd-grid">
-            <input placeholder={t('productName')} value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} />
-            <input placeholder={t('packSize')} value={add.pack_size} onChange={(e) => setAdd({ ...add, pack_size: e.target.value })} />
-            <select value={add.category} onChange={(e) => setAdd({ ...add, category: e.target.value })}>
-              {CATS.map((c) => <option key={c} value={c}>{t('fam_' + c)}</option>)}
-            </select>
-            <input inputMode="numeric" placeholder={t('cartonSize')} value={add.pack_per_carton} onChange={(e) => setAdd({ ...add, pack_per_carton: e.target.value.replace(/[^0-9]/g, '') })} />
-            <select value={add.unit} onChange={(e) => setAdd({ ...add, unit: e.target.value })} aria-label="Sold as">
-              {UNITS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-            </select>
-            <input inputMode="decimal" placeholder={t('gstPct')} value={add.gst_rate} onChange={(e) => setAdd({ ...add, gst_rate: gstIn(e.target.value) })} />
-            <input inputMode="numeric" placeholder={t('hsnCode')} value={add.hsn_code} onChange={(e) => setAdd({ ...add, hsn_code: e.target.value.replace(/[^0-9]/g, '').slice(0, 8) })} />
-          </div>
-          <button className="btn primary" disabled={busy || !add.name.trim() || !add.pack_size.trim()}
-                  onClick={async () => {
-                    const ok = await run(() => api.addProduct({
-                      name: add.name.trim(), pack_size: add.pack_size.trim(), unit: add.unit, category: add.category,
-                      pack_per_carton: Number(add.pack_per_carton) > 1 ? Number(add.pack_per_carton) : null,
-                      gst_rate: add.gst_rate === '' ? null : Number(add.gst_rate), hsn_code: add.hsn_code || null,
-                    }), t('saved') + ': ' + add.name.trim());
-                    if (ok) setAdd({ name: '', pack_size: '', unit: 'pcs', category: 'other', pack_per_carton: '', gst_rate: '', hsn_code: '' });
-                  }}>{t('addProduct')}</button>
+      {list.length === 0 && (
+        <div className="panel muted center-text">
+          {products.length === 0 ? L('No products yet. Tap “Add product” to start.', 'अभी कोई उत्पाद नहीं। “उत्पाद जोड़ें” दबाएँ।')
+            : show === 'stopped' ? L('No stopped products.', 'कोई बंद उत्पाद नहीं।') : L('Nothing matches.', 'कुछ नहीं मिला।')}
         </div>
-      </section>
+      )}
 
-      {changes.length > 0 && (
-        <section className="panel">
-          <h2>{t('productChangesLbl')}</h2>
-          {changes.map((c) => {
-            const p = products.find((x) => x.id === c.product_id);
-            return (
-              <div key={c.id} className="change-row">
-                <div><b>{p ? `${p.name} ${p.pack_size}` : '#' + c.product_id}</b> · {c.field}: {c.old_value || '—'} → <b>{c.new_value || '—'}</b></div>
-                <div className="muted small">{c.by_name || ''} · {new Date(c.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}</div>
+      <div className="prod-cards">
+        {list.map((p) => {
+          const miss = missing(p);
+          return (
+            <button key={p.id} className={'prod-card' + (p.active ? '' : ' stopped')} onClick={() => { setMsg(''); setOpen(p); }}>
+              <div className="pc-head">
+                <span className="pc-name">{p.name} <b>{p.pack_size}</b></span>
+                <span className="pc-tags">
+                  <span className="tag">{(SOLD_AS.find(([k]) => k === p.unit) || SOLD_AS[0])[1]}</span>
+                  <span className={'tag' + (p.gst_rate == null ? ' warn' : '')}>GST {p.gst_rate == null ? '—' : pctText(p.gst_rate)}</span>
+                  {!p.active && <span className="tag muted-tag">{L('Stopped', 'बंद')}</span>}
+                </span>
               </div>
-            );
-          })}
-        </section>
+              <div className="pc-rates">
+                {types.map((x) => {
+                  const v = rates[p.id] && rates[p.id][x.code];
+                  return <span key={x.code} className={'pc-rate' + (v ? '' : ' none')}><span>{typeLabel(x.code).split(' / ')[0]}</span><b>{v ? money(v) : '—'}</b></span>;
+                })}
+              </div>
+              <div className="muted small">{unitWord(p.unit)}{p.hsn_code ? ` · HSN ${p.hsn_code}` : ''}{p.active && miss.length > 0 ? ` · ⚠ ${L('no rate for', 'दर नहीं')} ${miss.map((x) => typeLabel(x.code).split(' / ')[0]).join(', ')}` : ''}</div>
+            </button>
+          );
+        })}
+      </div>
+
+      {open && (
+        <ProductForm
+          product={open === 'new' ? null : open}
+          rates={open === 'new' ? {} : (rates[open.id] || {})}
+          uses={open === 'new' ? 0 : (usage[open.id] ?? 1)}
+          changes={open === 'new' ? [] : changes.filter((c) => c.product_id === open.id)}
+          onClose={() => setOpen(null)}
+          onSaved={async (m) => { setOpen(null); await load(); setMsg(m); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+        />
       )}
     </div>
   );

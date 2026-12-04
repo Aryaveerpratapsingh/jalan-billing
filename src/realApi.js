@@ -328,6 +328,11 @@ export async function updateProduct(id, fields) {
 export async function productChanges(limit = 30) {
   return check(await sb.from('product_changes').select('id, product_id, field, old_value, new_value, by_name, at').order('at', { ascending: false }).limit(limit));
 }
+export async function saveProduct(id, product, rates) {
+  return check(await sb.rpc('save_product', { p_id: id, p_product: product, p_rates: rates }));
+}
+export async function deleteProduct(id) { check(await sb.rpc('delete_product', { p_id: id })); }
+export async function productUsage() { return check(await sb.rpc('product_usage')); }
 export async function allPrices() { return check(await sb.from('current_prices').select('product_id, customer_type, rate')); }
 export async function setRate(productId, type, rate) {
   return check(await sb.rpc('set_rate', { p_product_id: productId, p_customer_type: type, p_rate: rate }));
