@@ -5,7 +5,7 @@
 // 2. Journal: a copy of every bill made on this device (last 3 days).
 // 3. Draft: the bill being typed is saved on every change (survives a reload or crash).
 // 4. Held bills, saved rates/customers for offline use, recent errors for troubleshooting.
-export const APP_VERSION = '9.1.0';
+export const APP_VERSION = '9.1.1';
 
 const K = {
   pending: 'jfm_pending_v1', journal: 'jfm_journal_v1', draft: 'jfm_draft_v1', held: 'jfm_held_v1',

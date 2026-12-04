@@ -4,7 +4,7 @@ import { t, errorText } from '../../i18n.js';
 import { activeTypes, typeLabel } from '../../types.js';
 import { pctText } from '../../gst.js';
 import { money } from '../../util.js';
-import { Panel } from '../../Sheet.jsx';
+import { FullPage } from '../../Sheet.jsx';
 import { ENGLISH_ONLY } from '../../appmode.js';
 
 // Products & rates — one card per product; tap it to change everything about it in one form.
@@ -68,13 +68,17 @@ function ProductForm({ product, rates, uses, changes, onClose, onSaved }) {
   }
 
   return (
-    <Panel title={isNew ? L('Add product', 'उत्पाद जोड़ें') : `${product.name} ${product.pack_size}`} icon="📦" onClose={onClose}>
+    <FullPage title={isNew ? L('Add product', 'उत्पाद जोड़ें') : L('Edit product', 'उत्पाद बदलें')} onClose={onClose}
+              onSave={save} saveDisabled={busy || problems.length > 0}
+              saveLabel={busy ? '…' : L('Save', 'सेव')}>
       <div className="pform">
+        {error && <p className="error">{error}</p>}
         {product && !product.active && <div className="pf-stopped">⏸ {L('Stopped — not shown in billing', 'बंद — बिलिंग में नहीं दिखता')}</div>}
 
-        <div className="pf-step"><span className="pf-n">1</span>{L('Product', 'उत्पाद')}</div>
+        <section className="pf-card">
+        <div className="pf-title">{L('Product details', 'उत्पाद विवरण')}</div>
         <label className="pf-field">{L('Name', 'नाम')}
-          <input value={f.name} placeholder={L('e.g. Besan', 'जैसे बेसन')} onChange={(e) => set('name', e.target.value)} autoFocus={isNew} />
+          <input value={f.name} placeholder={L('e.g. Besan', 'जैसे बेसन')} onChange={(e) => set('name', e.target.value)} enterKeyHint="next" autoCapitalize="words" />
         </label>
         <div className="pf-field">{L('Pack size', 'पैक साइज़')}
           <div className="chips">
@@ -94,7 +98,10 @@ function ProductForm({ product, rates, uses, changes, onClose, onSaved }) {
           </div>
         </div>
 
-        <div className="pf-step"><span className="pf-n">2</span>{L('Rates', 'दरें')} <span className="muted small">· {soldAs[2]}</span></div>
+        </section>
+
+        <section className="pf-card">
+        <div className="pf-title">{L('Rates', 'दरें')} <span className="muted small">· {soldAs[2]}</span></div>
         <p className="muted small pf-hint">{L('Fill the rate for each type of customer. Leave empty if you don\'t sell to them.', 'हर प्रकार के ग्राहक की दर भरें। जिसे नहीं बेचते, खाली छोड़ें।')}</p>
         <div className="pf-rates">
           {types.map((x) => (
@@ -116,7 +123,10 @@ function ProductForm({ product, rates, uses, changes, onClose, onSaved }) {
           </button>
         )}
 
-        <div className="pf-step"><span className="pf-n">3</span>GST</div>
+        </section>
+
+        <section className="pf-card">
+        <div className="pf-title">GST</div>
         <div className="chips">
           {GSTS.map((g) => <button key={g} type="button" className={'chip' + (!gstOther && f.gst_rate !== '' && Number(f.gst_rate) === g ? ' on' : '')} onClick={() => { setGstOther(false); set('gst_rate', String(g)); }}>{g}%</button>)}
           <button type="button" className={'chip' + (gstOther ? ' on' : '')} onClick={() => { setGstOther(true); set('gst_rate', ''); }}>{L('Other', 'अन्य')}</button>
@@ -127,7 +137,9 @@ function ProductForm({ product, rates, uses, changes, onClose, onSaved }) {
           <input inputMode="numeric" value={f.hsn_code} placeholder={L('e.g. 11061000', 'जैसे 11061000')} onChange={(e) => set('hsn_code', e.target.value.replace(/[^0-9]/g, '').slice(0, 8))} />
         </label>
 
-        <details className="pf-more">
+        </section>
+
+        <details className="pf-more pf-card">
           <summary>{L('More (optional): carton size, barcode', 'और (वैकल्पिक): कार्टन, बारकोड')}</summary>
           <label className="pf-field">{t('cartonSize')}<input inputMode="numeric" value={f.pack_per_carton} onChange={(e) => set('pack_per_carton', e.target.value.replace(/[^0-9]/g, ''))} /></label>
           <label className="pf-field">{t('barcode')}<input value={f.barcode} onChange={(e) => set('barcode', e.target.value.trim())} /></label>
@@ -141,8 +153,8 @@ function ProductForm({ product, rates, uses, changes, onClose, onSaved }) {
         </div>
 
         {product && (
-          <div className="pf-danger">
-            <div className="pf-step small-step">{L('Stop selling or delete', 'बिक्री बंद या हटाएँ')}</div>
+          <div className="pf-danger pf-card">
+            <div className="pf-title">{L('Stop selling or delete', 'बिक्री बंद या हटाएँ')}</div>
             {product.active ? (
               <div className="pf-opt">
                 <div><b>{L('Stop selling', 'बिक्री बंद करें')}</b><div className="muted small">{L('Hides it from billing. Old bills and stock stay. You can start again any time.', 'बिलिंग से हट जाएगा। पुराने बिल/स्टॉक रहेंगे। कभी भी फिर शुरू कर सकते हैं।')}</div></div>
@@ -175,15 +187,15 @@ function ProductForm({ product, rates, uses, changes, onClose, onSaved }) {
         )}
 
         {changes.length > 0 && (
-          <div className="pf-history">
-            <div className="pf-step small-step">{L('Changes to this product', 'इस उत्पाद के बदलाव')}</div>
+          <div className="pf-history pf-card">
+            <div className="pf-title">{L('Changes to this product', 'इस उत्पाद के बदलाव')}</div>
             {changes.slice(0, 8).map((c) => (
               <div key={c.id} className="muted small">{c.field}: {c.old_value || '—'} → <b>{c.new_value || '—'}</b> · {c.by_name || ''} · {new Date(c.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}</div>
             ))}
           </div>
         )}
       </div>
-    </Panel>
+    </FullPage>
   );
 }
 

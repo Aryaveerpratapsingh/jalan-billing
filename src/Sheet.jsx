@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Icon from './icons.jsx';
 import { pushBack } from './back.js';
 import { IS_ADMIN } from './appmode.js';
@@ -15,7 +16,7 @@ export default function Sheet({ title, onClose, children, footer, tall = false }
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = prev; };
   }, []);
-  return (
+  return createPortal(
     <div className={'sheet-back no-print' + (leaving ? ' leaving' : '')} onClick={close}>
       <div className={'sheet' + (tall ? ' tall' : '')} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-handle" aria-hidden="true" />
@@ -26,14 +27,15 @@ export default function Sheet({ title, onClose, children, footer, tall = false }
         <div className="sheet-body">{children}</div>
         {footer && <div className="sheet-foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
 // Phone app: a bottom sheet. POS / demo: the classic centred box (unchanged).
 export function Panel({ title, icon, onClose, children }) {
   if (IS_ADMIN) return <Sheet title={title} onClose={onClose} tall>{children}</Sheet>;
-  return (
+  return createPortal(
     <div className="modal-back no-print" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
@@ -42,6 +44,30 @@ export function Panel({ title, icon, onClose, children }) {
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
+  );
+}
+
+// A full-screen page for forms (like a normal app's "Add item" screen): Back + title + Save on top,
+// the page scrolls normally, nothing closes when you touch the edges. Phone back button closes it.
+export function FullPage({ title, onClose, onSave, saveLabel, saveDisabled, children }) {
+  useEffect(() => pushBack(onClose), []);
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, []);
+  // drawn straight onto <body>: inside an animated screen "position: fixed" would follow the page, not the phone screen
+  return createPortal(
+    <div className="fpage no-print" role="dialog" aria-modal="true" aria-label={title}>
+      <header className="fpage-head">
+        <button className="icon-btn" onClick={onClose} aria-label="Back"><Icon name="back" /></button>
+        <h2>{title}</h2>
+        {onSave && <button className="btn primary fpage-save" disabled={saveDisabled} onClick={onSave}>{saveLabel || t('save')}</button>}
+      </header>
+      <div className="fpage-body"><div className="fpage-inner">{children}</div></div>
+    </div>,
+    document.body,
   );
 }
