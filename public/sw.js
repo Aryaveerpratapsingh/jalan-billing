@@ -1,6 +1,6 @@
 // Keeps both apps (Admin at / and POS at /pos/) on the device so they open even without internet.
 // Bills are kept separately by the app (see offline.js); this file only stores the app's own files.
-const CACHE = 'jalan-app-v7';
+const CACHE = 'jalan-app-v8';
 const pageFor = (path) => (path === '/pos' || path.startsWith('/pos/') ? '/pos/index.html' : '/index.html');
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/index.html', '/pos/index.html', '/manifest.webmanifest', '/pos/manifest.webmanifest', '/icon-192.png']))

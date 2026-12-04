@@ -18,7 +18,7 @@ import SearchSheet from './screens/sheets/SearchSheet.jsx';
 import BillSheet from './screens/sheets/BillSheet.jsx';
 import CustomerSheet from './screens/sheets/CustomerSheet.jsx';
 import { haptic } from './feel.jsx';
-import { runBack } from './back.js';
+import { startBackHandling } from './back.js';
 import Account from './screens/Account.jsx';
 import { can, canAny, withPermissions, roleLabel, MANAGE_SECTIONS } from './perms.js';
 import NewBill from './screens/NewBill.jsx';
@@ -199,19 +199,13 @@ export default function App() {
   const lastBack = useRef(0);
   useEffect(() => {
     if (!IS_ADMIN || !profile) return undefined;
-    const guard = () => window.history.pushState({ jalan: true }, '');
-    guard();
-    const onPop = () => {
-      if (runBack()) { guard(); return; }
+    return startBackHandling(() => {
       const home = TAB_PERMS.find(([, keys]) => canAny(profile, keys));
-      if (home && tabRef.current !== home[0]) { setTab(home[0]); guard(); return; }
+      if (home && tabRef.current !== home[0]) { setTab(home[0]); return; }
       if (Date.now() - lastBack.current < 2000) { window.history.back(); return; }
       lastBack.current = Date.now();
       flash('Press back again to close Jalan App');
-      guard();
-    };
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    });
   }, [profile]);
 
   const banner = api.isDemo && (
