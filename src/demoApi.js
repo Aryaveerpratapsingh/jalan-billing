@@ -7,6 +7,10 @@ import { setTypes } from './types.js';
 
 export const isDemo = true;
 const round2 = (n) => Math.round(n * 100) / 100;
+const ddmmyy = (day) => day.slice(8, 10) + day.slice(5, 7) + day.slice(2, 4);
+// Bill number restarts every day: JFM/DDMMYY/NNN (CMA, 4 Dec 2026)
+const dayCounters = {};
+const nextBillNo = (day) => { dayCounters[day] = (dayCounters[day] || 0) + 1; return 'JFM/' + ddmmyy(day) + '/' + String(dayCounters[day]).padStart(3, '0'); };
 const daysAgo = (n) => { const d = new Date(Date.now() - n * 864e5); return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }); };
 
 const db = {
@@ -65,7 +69,7 @@ const rate = (pid, type) => {
   db.seq += 1;
   const items = lines.map(([pid, qty]) => { const r = rate(pid, 'DISTRIBUTOR'); return { bill_id: db.seq, product_id: pid, qty, rate: r, amount: round2(qty * r), is_free: false }; });
   const total = round2(items.reduce((s2, it) => s2 + it.amount, 0));
-  db.bills.push({ id: db.seq, bill_no: 'JFM/26-27/' + String(db.seq).padStart(6, '0'), bill_time: new Date(Date.now() - d * 864e5).toISOString(),
+  db.bills.push({ id: db.seq, bill_no: nextBillNo(daysAgo(d)), bill_time: new Date(Date.now() - d * 864e5).toISOString(),
     bill_date: daysAgo(d), customer_id: 2, customer_type: 'DISTRIBUTOR', customer_name: 'Sharma Traders (DUMMY)', billed_by_name: 'Counter staff (demo)',
     payment_mode: 'UDHAAR', subtotal: total, discount: 0, discount_reason: null, total, status: 'ACTIVE', cancel_reason: null, client_ref: 'seed' + i, offline_at: null });
   db.items.push(...items);
@@ -86,7 +90,7 @@ db.payments.push({ id: 1, customer_id: 2, amount: 2000, mode: 'CASH', note: 'par
       const items = lines.map(([pid, qty]) => { const r = rate(pid, type) || rate(pid, 'RETAIL'); return { bill_id: id, product_id: pid, qty, rate: r, amount: round2(qty * r), is_free: false }; });
       const total = round2(items.reduce((s2, it) => s2 + it.amount, 0));
       const c = db.customers.find((x) => x.id === cid);
-      db.bills.push({ id, bill_no: 'JFM/HIST/' + String(n).padStart(5, '0'), bill_time: new Date(Date.now() - d * 864e5 - (k + 1) * 1800e3).toISOString(),
+      db.bills.push({ id, bill_no: nextBillNo(daysAgo(d)), bill_time: new Date(Date.now() - d * 864e5 - (count - k) * 1800e3).toISOString(),
         bill_date: daysAgo(d), customer_id: cid, customer_type: type, customer_name: c.name, billed_by_name: 'Counter staff (demo)',
         payment_mode: rnd(3) === 0 ? 'UPI' : 'CASH', subtotal: total, discount: 0, discount_reason: null, total, status: 'ACTIVE', cancel_reason: null, client_ref: 'hist' + n, offline_at: null });
       db.items.push(...items);
@@ -515,7 +519,7 @@ export async function createBill({ customerId, newCustomer, paymentMode, items, 
 
   db.seq += 1;
   const bill = {
-    id: db.seq, bill_no: 'JFM/26-27/' + String(db.seq).padStart(6, '0'), bill_time: new Date().toISOString(), bill_date: day,
+    id: db.seq, bill_no: nextBillNo(day), bill_time: new Date().toISOString(), bill_date: day,
     customer_id: cust.id, customer_type: cust.customer_type, customer_name: cust.name, billed_by_name: profile.full_name,
     payment_mode: paymentMode, subtotal, discount: disc, discount_reason: disc > 0 && discountReason ? discountReason : null,
     total: round2(subtotal - disc), status: 'ACTIVE', cancel_reason: null, client_ref: clientRef || null, offline_at: offlineAt || null,
