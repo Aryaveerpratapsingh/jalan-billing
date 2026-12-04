@@ -165,7 +165,7 @@ export default function NewBill({ active, profile }) {
   const mode = gstMode(cat && cat.settings);
   const roundOn = !(cat && cat.settings && Number(cat.settings.round_bills) === 0);
   const paid = lines.filter((l) => Number(l.qty) > 0 && l.rate != null);
-  const gstOf = (pid) => { const p = prod(pid); return p && p.gst_rate != null ? Number(p.gst_rate) : 0; };
+  const gstOf = (pid) => { const p = prod(pid); return p && p.gst_on !== false && p.gst_rate != null ? Number(p.gst_rate) : 0; };
   const calc = computeBill(paid.map((l) => ({ amount: l.amount, gst_rate: gstOf(l.product_id) })), discount, mode, roundOn);
   const total = calc.total;
   const halfGst = round2(calc.gst / 2);
@@ -194,6 +194,12 @@ export default function NewBill({ active, profile }) {
   function addProduct(pid, n = 1) {
     setError('');
     if (rateOf(pid) == null) { setError(errorText(new Error('No rate set for product'))); return; }
+    // out of stock: worked out from stock, no switch to remember. Staff can't bill it; an Admin can, with a warning.
+    if ((stockMap[pid] ?? 0) <= 0) {
+      const p = prod(pid); const nm = p ? `${p.name} ${p.pack_size}` : '';
+      if (isStaff) { setError(t('outOfStockStaff').replace('{p}', nm)); return; }
+      setNote(t('outOfStockAdmin').replace('{p}', nm));
+    }
     setCart((c) => {
       const found = c.find((l) => l.product_id === pid);
       if (found) return c.map((l) => (l.product_id === pid ? { ...l, qty: String(round2(Number(l.qty || 0) + n)) } : l));
@@ -430,12 +436,12 @@ export default function NewBill({ active, profile }) {
                   const s = stockMap[p.id] ?? 0;
                   const n = cartQty(p.id);
                   return (
-                    <button key={p.id} className={'pack' + (n > 0 ? ' in' : '')} onClick={() => addProduct(p.id)}
-                            disabled={r == null} aria-label={`${p.name} ${p.pack_size}`}>
+                    <button key={p.id} className={'pack' + (n > 0 ? ' in' : '') + (s <= 0 ? ' oos' : '')} onClick={() => addProduct(p.id)}
+                            disabled={r == null || (s <= 0 && isStaff)} aria-label={`${p.name} ${p.pack_size}`}>
                       {n > 0 && <span className="pack-badge">×{qtyText(n)}</span>}
                       <span className="pack-size">{p.pack_size}</span>
                       <span className="pack-rate">{r != null ? money(r) : t('noRate')}</span>
-                      <span className={'pack-stock' + (s <= 0 ? ' low' : '')}>{t('stock')}: {qtyText(s)}</span>
+                      <span className={'pack-stock' + (s <= 0 ? ' low' : '')}>{s <= 0 ? t('outOfStock') : `${t('stock')}: ${qtyText(s)}`}</span>
                     </button>
                   );
                 })}
@@ -456,6 +462,7 @@ export default function NewBill({ active, profile }) {
                 <div className="line" key={l.product_id}>
                   <div className="line-name">
                     {productName(l.product_id)}
+                    {Number(l.qty) > (stockMap[l.product_id] ?? 0) && <div className="warn-note">{t('moreThanStock').replace('{n}', qtyText(Math.max(0, stockMap[l.product_id] ?? 0)))}</div>}
                     <div className="muted small">{l.rate != null ? money(l.rate) : t('noRate')} × {qtyText(l.qty || 0)}{mode !== 'OFF' ? ` · GST ${pctText(gstOf(l.product_id))}` : ''}</div>
                     {l.free.map((f, i) => (
                       <div key={i} className="free-note">🎁 +{qtyText(f.qty)} {productName(f.product_id)} {t('free')}</div>

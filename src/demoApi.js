@@ -514,7 +514,7 @@ export async function createBill({ customerId, newCustomer, paymentMode, items, 
     if (disc > round2(subtotal * pct / 100)) fail(`Discount above ${pct} percent needs the owner or CMA`);
   }
   const mode = gstMode(db.settings);
-  const calc = computeBill(lines.map((l) => ({ amount: l.amount, gst_rate: (db.products.find((p) => p.id === l.product_id) || {}).gst_rate })), disc, mode, Number(db.settings.round_bills) !== 0);
+  const calc = computeBill(lines.map((l) => { const pr = db.products.find((p) => p.id === l.product_id) || {}; return { amount: l.amount, gst_rate: pr.gst_on === false ? 0 : pr.gst_rate }; }), disc, mode, Number(db.settings.round_bills) !== 0);
   lines.forEach((l, i) => { const g = calc.per[i]; const pr = db.products.find((p) => p.id === l.product_id) || {};
     Object.assign(l, { gst_rate: g.rate, taxable: g.taxable, gst_amount: g.gst, hsn_code: pr.hsn_code || null }); });
   if (paymentMode === 'UDHAAR' && cust.credit_limit != null && !hasPerm('credit_over')) {
@@ -943,7 +943,7 @@ export async function saveProduct(id, f, rates) {
   if (gst != null && (gst < 0 || gst > 28)) fail('GST % must be between 0 and 28');
   if (db.products.some((p) => p.id !== id && p.name.toLowerCase() === name.toLowerCase() && p.pack_size.toLowerCase() === pack.toLowerCase())) fail('DUPLICATE_PRODUCT');
   const fields = { name, pack_size: pack, unit: f.unit || 'pcs', category: f.category || null, pack_per_carton: Number(f.pack_per_carton) > 1 ? Number(f.pack_per_carton) : null,
-    barcode: f.barcode || null, gst_rate: gst, hsn_code: String(f.hsn_code || '').replace(/\D/g, '') || null };
+    barcode: f.barcode || null, gst_rate: gst, hsn_code: String(f.hsn_code || '').replace(/\D/g, '') || null, gst_on: f.gst_on == null ? true : !!f.gst_on };
   if (id == null) {
     id = Math.max(...db.products.map((p) => p.id)) + 1;
     db.products.push({ id, active: true, ...fields, base: 0 }); db.stock[id] = 0;
@@ -951,6 +951,7 @@ export async function saveProduct(id, f, rates) {
     const p = db.products.find((x) => x.id === id); if (!p) fail('Product not found');
     const log = (field, o, n) => { if (String(o ?? '') !== String(n ?? '')) productLog.unshift({ id: productLog.length + 1, product_id: id, field, old_value: o == null ? null : String(o), new_value: n == null ? null : String(n), by_name: profile.full_name, at: new Date().toISOString() }); };
     log('GST %', p.gst_rate, fields.gst_rate); log('HSN', p.hsn_code, fields.hsn_code);
+    if (f.gst_on == null) fields.gst_on = p.gst_on !== false; else log('GST charged', p.gst_on === false ? 'no' : 'yes', fields.gst_on ? 'yes' : 'no');
     log('Name / pack', p.name + ' ' + p.pack_size, name + ' ' + pack);
     Object.assign(p, fields);
   }

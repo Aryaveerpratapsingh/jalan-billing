@@ -141,7 +141,7 @@ export async function loadCatalog() {
   const [customers, products, prices, stock, settings, types, schemes] = await Promise.all([
     sb.from('customer_list').select('id, name, phone, customer_type, credit_allowed, approved, bills_90d')
       .order('bills_90d', { ascending: false }).order('name'),
-    sb.from('products').select('id, name, pack_size, unit, pack_per_carton, category, barcode, gst_rate, hsn_code').eq('active', true).order('id'),
+    sb.from('products').select('id, name, pack_size, unit, pack_per_carton, category, barcode, gst_rate, hsn_code, gst_on').eq('active', true).order('id'),
     sb.from('current_prices').select('product_id, customer_type, rate'),
     sb.from('stock_on_hand').select('product_id, qty'),
     sb.from('settings').select('key, num_value, text_value'),
@@ -318,7 +318,7 @@ export async function reopenDay(date) { check(await sb.rpc('reopen_day', { p_dat
 
 // ---------- owner / CMA: products, rates, schemes, settings ----------
 export async function listProducts() {
-  return check(await sb.from('products').select('id, name, pack_size, unit, pack_per_carton, category, barcode, active, gst_rate, hsn_code').order('id'));
+  return check(await sb.from('products').select('id, name, pack_size, unit, pack_per_carton, category, barcode, active, gst_rate, hsn_code, gst_on').order('id'));
 }
 export async function addProduct(fields) { check(await sb.from('products').insert(fields)); }
 export async function updateProduct(id, fields) {

@@ -31,8 +31,8 @@ function ProductForm({ product, rates, uses, changes, onClose, onSaved }) {
   const [f, setF] = useState(() => (product
     ? { name: product.name, pack_size: product.pack_size, unit: product.unit || 'pcs', category: product.category || 'other',
         gst_rate: product.gst_rate == null ? '' : String(Number(product.gst_rate)), hsn_code: product.hsn_code || '',
-        pack_per_carton: product.pack_per_carton ? String(product.pack_per_carton) : '', barcode: product.barcode || '' }
-    : { name: '', pack_size: '', unit: 'pcs', category: 'other', gst_rate: '', hsn_code: '', pack_per_carton: '', barcode: '' }));
+        pack_per_carton: product.pack_per_carton ? String(product.pack_per_carton) : '', barcode: product.barcode || '', gst_on: product.gst_on !== false }
+    : { name: '', pack_size: '', unit: 'pcs', category: 'other', gst_rate: '', hsn_code: '', pack_per_carton: '', barcode: '', gst_on: true }));
   const [r, setR] = useState(() => Object.fromEntries(types.map((x) => [x.code, rates[x.code] != null ? String(rates[x.code]) : ''])));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -47,6 +47,7 @@ function ProductForm({ product, rates, uses, changes, onClose, onSaved }) {
   if (!f.name.trim()) problems.push(L('Type the product name', 'उत्पाद का नाम लिखें'));
   if (!f.pack_size.trim()) problems.push(L('Choose or type the pack size', 'पैक साइज़ चुनें या लिखें'));
   if (filled.length === 0) problems.push(L('Give at least one rate', 'कम से कम एक दर दें'));
+  if (f.gst_on && f.gst_rate === '') problems.push(L('Choose the GST % (or switch GST off)', 'GST % चुनें (या GST बंद करें)'));
   if (f.gst_rate !== '' && Number(f.gst_rate) > 28) problems.push(L('GST % must be 28 or less', 'GST % 28 या कम हो'));
 
   async function save() {
@@ -127,12 +128,20 @@ function ProductForm({ product, rates, uses, changes, onClose, onSaved }) {
 
         <section className="pf-card">
         <div className="pf-title">GST</div>
-        <div className="chips">
-          {GSTS.map((g) => <button key={g} type="button" className={'chip' + (!gstOther && f.gst_rate !== '' && Number(f.gst_rate) === g ? ' on' : '')} onClick={() => { setGstOther(false); set('gst_rate', String(g)); }}>{g}%</button>)}
-          <button type="button" className={'chip' + (gstOther ? ' on' : '')} onClick={() => { setGstOther(true); set('gst_rate', ''); }}>{L('Other', 'अन्य')}</button>
-        </div>
-        {gstOther && <input inputMode="decimal" value={f.gst_rate} placeholder="GST %" onChange={(e) => set('gst_rate', num(e.target.value).slice(0, 5))} aria-label="GST %" />}
-        {f.gst_rate === '' && !gstOther && <div className="muted small">{L('No GST chosen — bills will show 0% for this product.', 'GST नहीं चुना — इस उत्पाद पर 0% लगेगा।')}</div>}
+        <label className="pf-switch">
+          <span><b>{L('Charge GST on this product', 'इस उत्पाद पर GST लगाएँ')}</b>
+            <span className="muted small">{f.gst_on ? L('GST is added on top of the rate on the bill', 'बिल पर दर के ऊपर GST जुड़ेगा') : L('No GST on this product (bill shows 0%)', 'इस उत्पाद पर GST नहीं (बिल पर 0%)')}</span></span>
+          <button type="button" role="switch" aria-checked={f.gst_on} aria-label="Charge GST" className={'switch' + (f.gst_on ? ' on' : '')} onClick={() => set('gst_on', !f.gst_on)}><span /></button>
+        </label>
+        {f.gst_on && (
+          <>
+            <div className="chips">
+              {GSTS.map((g) => <button key={g} type="button" className={'chip' + (!gstOther && f.gst_rate !== '' && Number(f.gst_rate) === g ? ' on' : '')} onClick={() => { setGstOther(false); set('gst_rate', String(g)); }}>{g}%</button>)}
+              <button type="button" className={'chip' + (gstOther ? ' on' : '')} onClick={() => { setGstOther(true); set('gst_rate', ''); }}>{L('Other', 'अन्य')}</button>
+            </div>
+            {gstOther && <input inputMode="decimal" value={f.gst_rate} placeholder="GST %" onChange={(e) => set('gst_rate', num(e.target.value).slice(0, 5))} aria-label="GST %" />}
+          </>
+        )}
         <label className="pf-field">{L('HSN code (from the CMA)', 'HSN कोड (CMA से)')}
           <input inputMode="numeric" value={f.hsn_code} placeholder={L('e.g. 11061000', 'जैसे 11061000')} onChange={(e) => set('hsn_code', e.target.value.replace(/[^0-9]/g, '').slice(0, 8))} />
         </label>
@@ -204,6 +213,7 @@ export default function Products({ active }) {
   const [products, setProducts] = useState(null);
   const [rates, setRates] = useState({});   // pid -> { TYPE: rate }
   const [usage, setUsage] = useState({});   // pid -> uses
+  const [stock, setStock] = useState({});   // pid -> qty on hand
   const [changes, setChanges] = useState([]);
   const [q, setQ] = useState('');
   const [show, setShow] = useState('selling');
@@ -215,7 +225,8 @@ export default function Products({ active }) {
     setError('');
     try {
       await api.listCustomerTypes();
-      const [p, pr, u, ch] = await Promise.all([api.listProducts(), api.allPrices(), api.productUsage().catch(() => []), api.productChanges(200).catch(() => [])]);
+      const [p, pr, u, ch, st] = await Promise.all([api.listProducts(), api.allPrices(), api.productUsage().catch(() => []), api.productChanges(200).catch(() => []), api.getStock().catch(() => [])]);
+      setStock(Object.fromEntries((st || []).map((x) => [x.product_id, Number(x.qty)])));
       const m = {};
       pr.forEach((x) => { (m[x.product_id] = m[x.product_id] || {})[x.customer_type] = Number(x.rate); });
       setProducts(p); setRates(m); setChanges(ch || []);
@@ -230,15 +241,16 @@ export default function Products({ active }) {
     if (!products) return [];
     const s = q.trim().toLowerCase();
     return products
-      .filter((p) => (show === 'stopped' ? !p.active : show === 'missing' ? p.active && missing(p).length > 0 : p.active))
+      .filter((p) => (show === 'stopped' ? !p.active : show === 'missing' ? p.active && missing(p).length > 0 : show === 'oos' ? p.active && !((stock[p.id] ?? 0) > 0) : p.active))
       .filter((p) => !s || `${p.name} ${p.pack_size} ${p.hsn_code || ''} ${p.barcode || ''}`.toLowerCase().includes(s))
       .sort((a, b) => a.name.localeCompare(b.name) || a.pack_size.localeCompare(b.pack_size, undefined, { numeric: true }));
-  }, [products, rates, q, show]);
+  }, [products, rates, stock, q, show]);
 
   if (!products) return <div className="panel muted">{error || t('loading')}</div>;
   const nSelling = products.filter((p) => p.active).length;
   const nStopped = products.length - nSelling;
   const nMissing = products.filter((p) => p.active && missing(p).length > 0).length;
+  const nOos = products.filter((p) => p.active && !((stock[p.id] ?? 0) > 0)).length;
 
   return (
     <div className="prods">
@@ -251,6 +263,7 @@ export default function Products({ active }) {
       <div className="fam-chips">
         <button className={'fam-chip' + (show === 'selling' ? ' on' : '')} onClick={() => setShow('selling')}>{L('Selling', 'बिक्री में')} ({nSelling})</button>
         {nMissing > 0 && <button className={'fam-chip warn' + (show === 'missing' ? ' on' : '')} onClick={() => setShow('missing')}>⚠ {L('Missing rates', 'दर बाकी')} ({nMissing})</button>}
+        {nOos > 0 && <button className={'fam-chip' + (show === 'oos' ? ' on' : '')} onClick={() => setShow('oos')}>{L('Out of stock', 'स्टॉक खत्म')} ({nOos})</button>}
         <button className={'fam-chip' + (show === 'stopped' ? ' on' : '')} onClick={() => setShow('stopped')}>{L('Stopped', 'बंद')} ({nStopped})</button>
       </div>
 
@@ -270,7 +283,8 @@ export default function Products({ active }) {
                 <span className="pc-name">{p.name} <b>{p.pack_size}</b></span>
                 <span className="pc-tags">
                   <span className="tag">{(SOLD_AS.find(([k]) => k === p.unit) || SOLD_AS[0])[1]}</span>
-                  <span className={'tag' + (p.gst_rate == null ? ' warn' : '')}>GST {p.gst_rate == null ? '—' : pctText(p.gst_rate)}</span>
+                  <span className={'tag' + (p.gst_on !== false && p.gst_rate == null ? ' warn' : '')}>{p.gst_on === false ? L('No GST', 'GST नहीं') : `GST ${p.gst_rate == null ? '—' : pctText(p.gst_rate)}`}</span>
+                  {p.active && <span className={'tag ' + ((stock[p.id] ?? 0) > 0 ? 'ok-tag' : 'bad-tag')}>{(stock[p.id] ?? 0) > 0 ? L(`Stock ${stock[p.id]}`, `स्टॉक ${stock[p.id]}`) : L('Out of stock', 'स्टॉक खत्म')}</span>}
                   {!p.active && <span className="tag muted-tag">{L('Stopped', 'बंद')}</span>}
                 </span>
               </div>

@@ -15,4 +15,5 @@ if [ "$2" -ge 4 ]; then r $1 $D/10_v7b_links.sql; r $1 16_tests_v7.sql; fi
 if [ "$2" -ge 5 ]; then r $1 $D/11_v8_daily_bill_no.sql; r $1 17_tests_v8.sql; fi
 if [ "$2" -ge 6 ]; then r $1 $D/12_v9_gst.sql; r $1 18_tests_v9.sql; fi
 if [ "$2" -ge 7 ]; then r $1 $D/13_v10_products.sql; r $1 19_tests_v10.sql; fi
+if [ "$2" -ge 8 ]; then r $1 $D/14_v11_gst_switch.sql; r $1 20_tests_v11.sql; fi
 echo "chain ok"

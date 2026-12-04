@@ -958,3 +958,12 @@ tr.tap { cursor: pointer; } .linkish { color: var(--accent); font-weight: 700; }
 .pf-rate { grid-template-columns: 1fr 140px; }
 .fpage-body { min-height: 0; } .sheet-body { min-height: 0; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .sheet .panel, .fpage .panel { border-radius: 18px; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+/* v11: GST switch, out of stock */
+.pf-switch { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.pf-switch > span { display: flex; flex-direction: column; gap: 2px; }
+.tag.ok-tag { background: #e3f6ec; color: #1d8a55; }
+.tag.bad-tag { background: #fde8e6; color: #c4473b; }
+[data-theme="dark"] .tag.ok-tag { background: #143a29; color: #8ff0bd; }
+[data-theme="dark"] .tag.bad-tag { background: #3d1c19; color: #ffb3aa; }
+.pack.oos { opacity: .55; background: repeating-linear-gradient(-45deg, transparent 0 8px, rgba(196,71,59,.06) 8px 16px); }
+.pack.oos .pack-stock { color: #c4473b; font-weight: 800; }

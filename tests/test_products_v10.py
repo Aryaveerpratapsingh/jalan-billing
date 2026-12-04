@@ -58,6 +58,7 @@ async def main():
         await pg.locator('.prods-add').click(); await pg.wait_for_selector('.pform')
         await pg.locator('.pform input').first.fill('test sattu'); await pg.locator('.pform .chip', has_text='2 kg').click()
         await pg.locator('.pf-rate', has_text='Retail').locator('input').fill('1')
+        await pg.locator('.pform .chip', has_text='5%').click()
         await pg.locator('.pf-actions .btn.primary').click(); await pg.wait_for_timeout(500)
         check('Same name + pack refused with a clear message', 'already exists' in await pg.locator('.pform .error').first.inner_text())
         await pg.locator('.pf-actions .btn.ghost').click(); await pg.wait_for_timeout(300)
