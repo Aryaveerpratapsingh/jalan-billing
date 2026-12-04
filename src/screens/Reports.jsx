@@ -1,3 +1,4 @@
+import { openCustomer } from '../open.js';
 import { useEffect, useState } from 'react';
 import * as api from '@api';
 import { t, errorText } from '../i18n.js';
@@ -52,7 +53,7 @@ export default function Reports({ active }) {
       </tbody></table>)],
     ['byCustomer', r.by_customer.length, () => (
       <table className="rep-table"><tbody>
-        {r.by_customer.map((x) => <tr key={x.name + x.type}><td>{x.name}<div className="muted small">{typeLabel(x.type)}</div></td><td className="num muted">{x.bills}</td><td className="num"><b>{money(x.total)}</b></td></tr>)}
+        {r.by_customer.map((x) => <tr key={x.name + x.type} className={x.id ? 'tap' : ''} onClick={() => x.id && openCustomer(x.id)}><td>{x.id ? <span className="linkish">{x.name}</span> : x.name}<div className="muted small">{typeLabel(x.type)}</div></td><td className="num muted">{x.bills}</td><td className="num"><b>{money(x.total)}</b></td></tr>)}
       </tbody></table>)],
     ['byMode', r.by_mode.length, () => (
       <table className="rep-table"><tbody>

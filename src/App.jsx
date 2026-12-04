@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as api from '@api';
 import { t } from './i18n.js';
 import { LOGO } from './brand.js';
-import { getTheme, setTheme } from './theme.js';
+import { getTheme, setTheme, getThemeMode, setThemeMode } from './theme.js';
 import { watchForUpdates } from './update.js';
 import {
   isNetworkError, saveProfile, loadProfileCache, pendingCount, syncPending, onSafetyChange,
@@ -14,6 +14,10 @@ import Reports from './screens/Reports.jsx';
 import { IS_POS, IS_ALL, IS_ADMIN } from './appmode.js';
 import Icon from './icons.jsx';
 import ProfileSheet from './screens/ProfileSheet.jsx';
+import SearchSheet from './screens/sheets/SearchSheet.jsx';
+import BillSheet from './screens/sheets/BillSheet.jsx';
+import CustomerSheet from './screens/sheets/CustomerSheet.jsx';
+import { haptic } from './feel.jsx';
 import { runBack } from './back.js';
 import Account from './screens/Account.jsx';
 import { can, canAny, withPermissions, roleLabel, MANAGE_SECTIONS } from './perms.js';
@@ -89,6 +93,13 @@ export default function App() {
   const [hello, setHello] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [opened, setOpened] = useState([]); // stack of { kind, id } sheets (bill / customer)
+  useEffect(() => {
+    const on = (e) => { haptic(); setOpened((st) => [...st, { ...e.detail, key: Date.now() + Math.random() }]); };
+    window.addEventListener('jalan-open', on);
+    return () => window.removeEventListener('jalan-open', on);
+  }, []);
   const [toast, setToast] = useState('');
   // Netlify's free-plan badge sits in the bottom-right corner; keep our menu above it
   useEffect(() => {
@@ -112,6 +123,12 @@ export default function App() {
   const [deviceOk, setDeviceOk] = useState(() => { try { return !IS_POS || localStorage.getItem(DEVICE_OK) === '1'; } catch (e) { return !IS_POS; } });
   const markDevice = (ok) => { try { if (ok) localStorage.setItem(DEVICE_OK, '1'); else localStorage.removeItem(DEVICE_OK); } catch (e) { /* ignore */ } setDeviceOk(ok); };
   const [theme, setThemeState] = useState(getTheme());
+  const [themeMode, setThemeModeState] = useState(getThemeMode());
+  useEffect(() => {
+    const h = () => { setThemeState(getTheme()); setThemeModeState(getThemeMode()); };
+    window.addEventListener('jalan-theme', h);
+    return () => window.removeEventListener('jalan-theme', h);
+  }, []);
   const [helpOpen, setHelpOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [waiting, setWaiting] = useState(pendingCount());
@@ -255,6 +272,7 @@ export default function App() {
           </div>
           <div className="appbar-right">
             {!online && <span className="pill-offline">Offline</span>}
+            <button className="icon-btn appbar-search" onClick={() => { haptic(); setSearchOpen(true); }} aria-label="Search"><Icon name="search" /></button>
             <button className="avatar-btn" onClick={() => setProfileOpen(true)} aria-label="Profile">
               <span className="who-avatar">{(first || '?').slice(0, 1).toUpperCase()}</span>
             </button>
@@ -272,7 +290,7 @@ export default function App() {
         <nav className="navbar no-print" aria-label="Main menu">
           {TABS.map((k) => (
             <button key={k} className={'nav-item' + (tab === k ? ' on' : '')} aria-label={t(k)} aria-current={tab === k ? 'page' : undefined}
-                    onClick={() => { if (tab === k) window.scrollTo({ top: 0, behavior: 'smooth' }); setTab(k); }}>
+                    onClick={() => { haptic(); if (tab === k) window.scrollTo({ top: 0, behavior: 'smooth' }); setTab(k); }}>
               <span className="nav-ico"><Icon name={NAV_ICON[k] || 'home'} /></span>
               <span className="nav-label">{t(k)}</span>
             </button>
@@ -280,11 +298,15 @@ export default function App() {
         </nav>
         {toast && <div className="app-toast no-print">{toast}</div>}
         {profileOpen && (
-          <ProfileSheet profile={profile} theme={theme} onToggleTheme={toggleTheme}
+          <ProfileSheet profile={profile} theme={theme} themeMode={themeMode} onThemeMode={setThemeMode} onToggleTheme={toggleTheme}
                         onAccount={() => setAccountOpen(true)} onHelp={() => setHelpOpen(true)}
                         installEvt={installEvt} onInstall={() => { installEvt.prompt(); setInstallEvt(null); }}
                         onLogout={logout} onClose={() => setProfileOpen(false)} />
         )}
+        {searchOpen && <SearchSheet onClose={() => setSearchOpen(false)} />}
+        {opened.map((o) => (o.kind === 'bill'
+          ? <BillSheet key={o.key} id={o.id} onClose={() => setOpened((st) => st.filter((x) => x.key !== o.key))} />
+          : <CustomerSheet key={o.key} id={o.id} onClose={() => setOpened((st) => st.filter((x) => x.key !== o.key))} />))}
         {accountOpen && <Account profile={profile} onClose={() => setAccountOpen(false)} onLogout={logout}
                                  onSaved={(p) => setProfile({ ...profile, ...p })} />}
         {helpOpen && (

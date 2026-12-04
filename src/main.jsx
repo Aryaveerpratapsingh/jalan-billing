@@ -1,11 +1,12 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
-import { applyTheme, getTheme } from './theme.js';
+import { initTheme } from './theme.js';
+import { IS_ADMIN } from './appmode.js';
 import { logError } from './offline.js';
 import './styles.css';
 
-applyTheme(getTheme());
+initTheme(IS_ADMIN ? 'system' : 'light');
 
 // Remember unexpected errors so "Report a problem" can send them to the owner
 window.addEventListener('error', (e) => logError(e.message || 'error', e.filename ? `${e.filename}:${e.lineno}` : ''));

@@ -10,4 +10,6 @@ if [ "$2" -ge 1 ]; then r $1 $D/07_v5_users_and_roles.sql; fi
 r $1 13_tests_v4.sql
 if [ "$2" -ge 1 ]; then r $1 14_tests_v5.sql; fi
 if [ "$2" -ge 2 ]; then r $1 $D/08_v6_pos_devices_and_reports.sql; r $1 15_tests_v6.sql; fi
+if [ "$2" -ge 3 ]; then r $1 $D/09_v7_insights.sql; r $1 16_tests_v7.sql; fi
+if [ "$2" -ge 4 ]; then r $1 $D/10_v7b_links.sql; r $1 16_tests_v7.sql; fi
 echo "chain ok"

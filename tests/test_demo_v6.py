@@ -75,7 +75,7 @@ async def main():
         check('Admin: tabs are Home, Bills, Reports, Credit, Stock, Manage (no New Bill)', tb == ['Home', 'Bills', 'Reports', 'Credit', 'Stock', 'Manage'], tb)
         await pg.wait_for_selector('.hero-card')
         home = await pg.locator('.home').inner_text()
-        check('Home: today\'s sales, 7-day bars, needs-attention list', "Today's sales" in home and await pg.locator('.bar-col').count() == 7 and 'accounts waiting for approval' in home, home[:300])
+        check('Home: today\'s sales, 30-day trend, needs-attention list', "Today's sales" in home and await pg.locator('svg.trend').count() == 1 and 'accounts waiting for approval' in home, home[:300])
         await pg.wait_for_timeout(900)
         await pg.screenshot(path='/tmp/shots/v6_home.png', full_page=True)
         await pg.locator('.todo-row', has_text='accounts waiting').click()

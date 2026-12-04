@@ -41,7 +41,7 @@ const db = {
     { id: 8, name: 'Sunita Devi (DUMMY)', phone: null, customer_type: 'RETAIL', credit_allowed: false, credit_limit: null, approved: true, active: true, past: 2 },
     { id: 9, name: 'Sharma General Store (DUMMY)', phone: null, customer_type: 'RETAIL', credit_allowed: false, credit_limit: null, approved: true, active: true, past: 1 },
   ],
-  settings: { max_staff_discount_pct: 5, big_discount_alert_pct: 3, low_stock_level: 10, upi_id: 'jalan-demo@example', upi_name: 'Jalan Flour Mills (DEMO)' },
+  settings: { max_staff_discount_pct: 5, big_discount_alert_pct: 3, low_stock_level: 10, upi_id: 'jalan-demo@example', upi_name: 'Jalan Flour Mills (DEMO)', monthly_target: 150000 },
   schemes: [{ id: 1, name: 'Besan 1 kg: 10 + 1 free', product_id: 1, customer_type: null, buy_qty: 10, free_product_id: null, free_qty: 1, valid_from: daysAgo(30), valid_to: null, active: true }],
   salesmen: [
     { id: 1, name: 'Raju (DUMMY)', phone: '9000000011', rate_type: 'RETAIL', active: true },
@@ -71,6 +71,28 @@ const rate = (pid, type) => {
   db.items.push(...items);
 });
 db.payments.push({ id: 1, customer_id: 2, amount: 2000, mode: 'CASH', note: 'part payment', pay_date: daysAgo(20) });
+// Five weeks of past cash/UPI sales (never today) so Home trends and customer pages have something to show
+(() => {
+  let n = 0; let seed = 7;
+  const rnd = (k) => { seed = (seed * 9301 + 49297) % 233280; return Math.floor((seed / 233280) * k); };
+  const who = [[1, 'RETAIL'], [1, 'RETAIL'], [7, 'RETAIL'], [3, 'UPPER_BAZAR'], [4, 'UPPER_BAZAR'], [6, 'UPPER_BAZAR'], [8, 'RETAIL']];
+  for (let d = 35; d >= 1; d--) {
+    const count = 3 + rnd(4) + (d % 7 === 0 ? 3 : 0);
+    for (let k = 0; k < count; k++) {
+      n += 1; const id = 9000 + n;
+      const [cid, type] = who[rnd(who.length)];
+      const lines = []; const m = 1 + rnd(3);
+      for (let j = 0; j < m; j++) { const pid = 1 + rnd(10); if (!lines.some((x) => x[0] === pid)) lines.push([pid, 1 + rnd(type === 'RETAIL' ? 4 : 15)]); }
+      const items = lines.map(([pid, qty]) => { const r = rate(pid, type) || rate(pid, 'RETAIL'); return { bill_id: id, product_id: pid, qty, rate: r, amount: round2(qty * r), is_free: false }; });
+      const total = round2(items.reduce((s2, it) => s2 + it.amount, 0));
+      const c = db.customers.find((x) => x.id === cid);
+      db.bills.push({ id, bill_no: 'JFM/HIST/' + String(n).padStart(5, '0'), bill_time: new Date(Date.now() - d * 864e5 - (k + 1) * 1800e3).toISOString(),
+        bill_date: daysAgo(d), customer_id: cid, customer_type: type, customer_name: c.name, billed_by_name: 'Counter staff (demo)',
+        payment_mode: rnd(3) === 0 ? 'UPI' : 'CASH', subtotal: total, discount: 0, discount_reason: null, total, status: 'ACTIVE', cancel_reason: null, client_ref: 'hist' + n, offline_at: null });
+      db.items.push(...items);
+    }
+  }
+})();
 
 let session = null;
 let profile = null;
@@ -123,7 +145,8 @@ function accessOf(u) {
   const access = r ? r.app_access || 'both' : 'both';
   const placeOk = access !== 'pos' || onPos();
   const on = u.active && !!r && r.active;
-  return { id: u.id, username: u.username, full_name: u.full_name, email: u.email, phone: u.phone, role: u.role, role_name: r ? r.name : null,
+  return { id: u.id, username: u.username, full_name: u.full_name, email: u.email, phone: u.phone, avatar_url: u.avatar_url || null, prefs: { ...(u.prefs || {}) },
+    role: u.role, role_name: r ? r.name : null,
     role_name_hi: r ? r.name_hi : null, app_access: access, on_pos: onPos(), wrong_app: access === 'pos' && !onPos(),
     active: on, pending: u.pending, permissions: u.role === 'owner' ? ALL.slice() : on && placeOk ? r.permissions.slice() : [] };
 }
@@ -256,8 +279,8 @@ export async function salesReport(from, to) {
     by_type: group(b, (x) => x.customer_type, (x) => x.total).map((x) => ({ type: x.k, bills: x.n, total: x.t })),
     by_staff: group(b, (x) => x.billed_by_name || '—', (x) => x.total).map((x) => ({ name: x.k, bills: x.n, total: x.t })),
     by_product: Object.values(prod).sort((p, q) => q.amount - p.amount),
-    by_customer: group(b, (x) => (x.customer_name || 'Cash customer') + '|' + x.customer_type, (x) => x.total).slice(0, 50)
-      .map((x) => ({ name: x.k.split('|')[0], type: x.k.split('|')[1], bills: x.n, total: x.t })),
+    by_customer: group(b, (x) => (x.customer_name || 'Cash customer') + '|' + x.customer_type + '|' + (x.customer_id || ''), (x) => x.total).slice(0, 50)
+      .map((x) => { const [name, type, id] = x.k.split('|'); return { id: id ? Number(id) : null, name, type, bills: x.n, total: x.t }; }),
     salesmen: Object.values(sm),
   };
 }
@@ -513,6 +536,95 @@ export async function createBill({ customerId, newCustomer, paymentMode, items, 
   });
   return { ...bill };
 }
+// ---- v7: insights, activity, customer page, search, my choices (demo) ----
+export async function updateMyPrefs(prefs) {
+  await pause();
+  if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs)) fail('Bad preferences');
+  const u = me(); u.prefs = { ...(u.prefs || {}), ...prefs }; profile = accessOf(u);
+  return { ...u.prefs };
+}
+const dayShift = (d, k) => new Date(new Date(d + 'T12:00:00Z').getTime() + k * 864e5).toISOString().slice(0, 10);
+const dayTotal = (d) => sumBy(activeBills(d, d), (b) => b.total);
+export async function insights(date) {
+  await pause();
+  if (!(hasPerm('reports') || hasPerm('alerts'))) fail('Not allowed for your role: reports');
+  const d = date || todayIST();
+  const m0 = d.slice(0, 8) + '01';
+  const pmDate = new Date(new Date(m0 + 'T12:00:00Z').getTime() - 864e5);
+  const pm0 = pmDate.toISOString().slice(0, 8) + '01';
+  const dom = Number(d.slice(8, 10));
+  const pmEnd = dayShift(pm0, Math.min(dom - 1, pmDate.getUTCDate() - 1));
+  const dim = new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)), 0)).getUTCDate();
+  const trend = []; for (let k = 29; k >= 0; k--) { const dd = dayShift(d, -k); trend.push({ date: dd, total: dayTotal(dd) }); }
+  const ids = new Set(activeBills(dayShift(d, -29), d).map((b) => b.id));
+  const mix = {};
+  db.items.filter((i) => ids.has(i.bill_id)).forEach((i) => { const p = db.products.find((x) => x.id === i.product_id); const k = (p && (p.category || p.name)) || '—'; mix[k] = round2((mix[k] || 0) + i.amount); });
+  const sorted = Object.entries(mix).sort((a, b) => b[1] - a[1]);
+  const top = sorted.slice(0, 5).map(([name, amount]) => ({ name, amount }));
+  const rest = sorted.slice(5).reduce((t, x) => t + x[1], 0);
+  if (rest > 0) top.push({ name: 'Others', amount: round2(rest) });
+  const mtdB = activeBills(m0, d);
+  return { date: d, today: dayTotal(d), yesterday: dayTotal(dayShift(d, -1)), last_week_day: dayTotal(dayShift(d, -7)),
+    mtd: sumBy(mtdB, (b) => b.total), mtd_bills: mtdB.length, last_mtd: sumBy(activeBills(pm0, pmEnd), (b) => b.total),
+    target: Number(db.settings.monthly_target || 0), day_of_month: dom, days_in_month: dim, trend30: trend, mix30: top };
+}
+const nameOfUser = (id) => (db.users.find((u) => u.id === id) || {}).full_name || '';
+export async function activityFeed(limit, before) {
+  await pause();
+  if (!(hasPerm('reports') || hasPerm('alerts'))) fail('Not allowed for your role: reports');
+  const bef = before || new Date(Date.now() + 60000).toISOString();
+  const pname = (id) => { const p = db.products.find((x) => x.id === id); return p ? p.name + ' ' + p.pack_size : '#' + id; };
+  const out = [];
+  db.bills.forEach((b) => {
+    out.push({ at: b.bill_time, kind: 'BILL', title: b.bill_no, detail: (b.customer_name || 'Cash customer') + ' · ' + b.payment_mode, amount: b.total, actor: b.billed_by_name || '', ref: b.id });
+    if (b.cancelled_at) out.push({ at: b.cancelled_at, kind: 'CANCEL', title: b.bill_no, detail: b.cancel_reason || '', amount: b.total, actor: '', ref: b.id });
+  });
+  db.payments.forEach((p) => out.push({ at: p.created_at || (p.pay_date + 'T06:30:00Z'), kind: 'PAYMENT', title: (db.customers.find((c) => c.id === p.customer_id) || {}).name || 'Customer', detail: p.mode + (p.note ? ' · ' + p.note : ''), amount: p.amount, actor: '', ref: p.customer_id }));
+  db.returns.forEach((r) => out.push({ at: r.created_at || (r.return_date + 'T07:00:00Z'), kind: 'RETURN', title: pname(r.product_id), detail: r.reason || '', amount: r.amount, actor: '', ref: r.bill_id }));
+  Object.entries(db.closings).forEach(([d, c]) => out.push({ at: c.closed_at || (d + 'T14:30:00Z'), kind: 'DAY_CLOSE', title: d, detail: 'expected ' + c.expected_cash + ' · counted ' + c.counted_cash, amount: c.difference, actor: '' }));
+  db.changes.forEach((c) => out.push({ at: c.at, kind: 'ACCOUNT', title: nameOfUser(c.target), detail: c.action + (c.detail ? ': ' + c.detail : ''), amount: null, actor: c.by_name }));
+  db.problems.forEach((x) => out.push({ at: x.created_at, kind: 'PROBLEM', title: String(x.message || '').slice(0, 80), detail: x.screen || '', amount: null, actor: x.reporter_name || '' }));
+  return out.filter((x) => x.at && x.at < bef).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, Math.min(limit || 40, 200));
+}
+export async function customerProfile(id) {
+  await pause();
+  if (!(hasPerm('reports') || hasPerm('customers') || hasPerm('credit'))) fail('Not allowed for your role: reports');
+  const c = db.customers.find((x) => x.id === id);
+  if (!c) fail('Customer not found');
+  const b = db.bills.filter((x) => x.customer_id === id && x.status === 'ACTIVE').sort((x, y) => String(y.bill_time).localeCompare(String(x.bill_time)));
+  const ids = new Set(b.map((x) => x.id));
+  const prod = {};
+  db.items.filter((i) => ids.has(i.bill_id)).forEach((i) => { const p = db.products.find((x) => x.id === i.product_id); const k = p ? p.name + ' ' + p.pack_size : '#'; prod[k] = prod[k] || { name: k, qty: 0, amount: 0 }; prod[k].qty += i.qty; prod[k].amount = round2(prod[k].amount + i.amount); });
+  const months = [];
+  for (let k = 5; k >= 0; k--) { const dt = new Date(); dt.setUTCDate(1); dt.setUTCMonth(dt.getUTCMonth() - k); const key = dt.toISOString().slice(0, 7);
+    months.push({ month: dt.toLocaleString('en-IN', { month: 'short', timeZone: 'UTC' }), total: sumBy(b.filter((x) => x.bill_date.startsWith(key)), (x) => x.total) }); }
+  const total = sumBy(b, (x) => x.total);
+  return { customer: { ...c }, stats: { bills: b.length, total, avg: b.length ? round2(total / b.length) : 0, first: b.length ? b[b.length - 1].bill_date : null, last: b.length ? b[0].bill_date : null },
+    ledger: { customer_id: id, ...ledgerFor(c) }, recent: b.slice(0, 10).map((x) => ({ id: x.id, bill_no: x.bill_no, date: x.bill_date, total: x.total, mode: x.payment_mode })),
+    top_products: Object.values(prod).sort((x, y) => y.amount - x.amount).slice(0, 8), monthly: months };
+}
+export async function searchAll(q) {
+  await pause();
+  needStaff();
+  const t = String(q || '').trim().toLowerCase();
+  if (t.length < 2) return { bills: [], customers: [], products: [] };
+  return {
+    bills: db.bills.filter((b) => b.bill_no.toLowerCase().includes(t) || String(b.customer_name || '').toLowerCase().includes(t))
+      .sort((a, b) => String(b.bill_time).localeCompare(String(a.bill_time))).slice(0, 8)
+      .map((b) => ({ id: b.id, bill_no: b.bill_no, bill_date: b.bill_date, customer_name: b.customer_name || 'Cash customer', total: b.total, status: b.status, payment_mode: b.payment_mode })),
+    customers: db.customers.filter((c) => c.name.toLowerCase().includes(t) || String(c.phone || '').includes(t)).slice(0, 8)
+      .map((c) => ({ id: c.id, name: c.name, customer_type: c.customer_type, phone: c.phone || null })),
+    products: db.products.filter((p) => p.name.toLowerCase().includes(t) || p.barcode === q || String(p.category || '').toLowerCase().includes(t)).slice(0, 8)
+      .map((p) => ({ id: p.id, name: p.name, pack_size: p.pack_size, barcode: p.barcode || null, active: p.active })),
+  };
+}
+export async function getBill(id) {
+  await pause();
+  const b = db.bills.find((x) => x.id === id);
+  if (!b) fail('Bill not found');
+  return { ...b, customer_name: b.customer_name || 'Cash customer', items: db.items.filter((i) => i.bill_id === id).map(({ bill_id, ...i }) => i) };
+}
+
 export async function getBillItems(billId) {
   await pause();
   return db.items.filter((i) => i.bill_id === billId).map(({ bill_id, ...i }) => i);

@@ -319,6 +319,7 @@ const T = {
   staffDiscountPct: ['Counter staff discount limit (%)', 'काउंटर स्टाफ छूट सीमा (%)'],
   bigDiscountPct: ['Alert when discount is at least (%)', 'इतनी छूट पर चेतावनी (%)'],
   lowStockLevel: ['Low stock alert at (packs)', 'कम स्टॉक चेतावनी (पैक)'],
+  monthlyTarget: ['Monthly sales target (₹, 0 = none)', 'मासिक बिक्री लक्ष्य (₹, 0 = कोई नहीं)'],
   upiId: ['Shop UPI ID (for QR)', 'दुकान की UPI ID (QR के लिए)'],
   upiName: ['Name shown on UPI', 'UPI पर दिखने वाला नाम'],
   ownerOnlySettings: ['Only the owner can change settings', 'सेटिंग केवल मालिक बदल सकते हैं'],

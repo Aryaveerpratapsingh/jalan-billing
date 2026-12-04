@@ -47,12 +47,12 @@ async def main():
         await pg.locator('.avatar-btn').click()
         await pg.wait_for_selector('.sheet')
         sh = await pg.locator('.sheet').inner_text()
-        check('Profile sheet: name, role, account, dark mode, help, log out, version',
-              all(x in sh for x in ['Titu (demo)', 'Admin (full control)', 'My account', 'Dark mode', 'Help', 'Log out', 'Version']), sh[:300])
+        check('Profile sheet: name, role, account, appearance, help, log out, version',
+              all(x in sh for x in ['Titu (demo)', 'Admin (full control)', 'My account', 'Appearance', 'Help', 'Log out', 'Version']), sh[:300])
         check('Profile sheet has a close button', await pg.locator('.sheet .icon-btn[aria-label="Close"]').count() == 1)
-        await pg.locator('.menu-row', has_text='Dark mode').click(); await pg.wait_for_timeout(300)
-        check('Dark mode switch works', (await pg.evaluate('document.documentElement.dataset.theme')) == 'dark')
-        await pg.locator('.menu-row', has_text='Dark mode').click(); await pg.wait_for_timeout(200)
+        await pg.locator('.seg-btn', has_text='Dark').click(); await pg.wait_for_timeout(300)
+        check('Dark mode choice works', (await pg.evaluate('document.documentElement.dataset.theme')) == 'dark')
+        await pg.locator('.seg-btn', has_text='Light').click(); await pg.wait_for_timeout(200)
         await pg.go_back(); await pg.wait_for_timeout(400)
         check('Back button closes the sheet', await pg.locator('.sheet').count() == 0)
 

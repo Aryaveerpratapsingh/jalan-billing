@@ -80,6 +80,18 @@ export async function listDevices() { return check(await sb.rpc('list_devices'))
 export async function setDevice(id, status, name) { check(await sb.rpc('set_device', { p_id: id, p_status: status, p_name: name || null })); }
 // Owner home + reports
 export async function dashboard(date) { return check(await sb.rpc('dashboard', { p_date: date || null })); }
+export async function insights(date) { return check(await sb.rpc('insights', { p_date: date || null })); }
+export async function activityFeed(limit, before) { return check(await sb.rpc('activity_feed', { p_limit: limit || 40, p_before: before || null })); }
+export async function customerProfile(id) { return check(await sb.rpc('customer_profile', { p_id: id })); }
+export async function searchAll(q) { return check(await sb.rpc('search_all', { p_q: q })); }
+export async function updateMyPrefs(prefs) { return check(await sb.rpc('update_my_prefs', { p_prefs: prefs })); }
+export async function getBill(id) {
+  const row = check(await sb.from('bills')
+    .select('id, bill_no, bill_time, bill_date, customer_id, customer_type, customer_name, billed_by_name, payment_mode, subtotal, discount, discount_reason, total, status, cancel_reason, offline_at, client_ref')
+    .eq('id', id).maybeSingle());
+  if (!row) throw new Error('Bill not found');
+  return { ...row, customer_name: row.customer_name || 'Cash customer', items: await getBillItems(id) };
+}
 export async function salesReport(from, to) { return check(await sb.rpc('sales_report', { p_from: from, p_to: to })); }
 
 export async function signUp(fields) { await accountCall({ action: 'signup', ...fields }); }

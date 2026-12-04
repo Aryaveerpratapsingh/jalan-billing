@@ -4,6 +4,7 @@ import Icon from '../icons.jsx';
 import { t } from '../i18n.js';
 import { roleLabel } from '../perms.js';
 import { APP_VERSION } from '../offline.js';
+import { haptic } from '../feel.jsx';
 
 function Row({ icon, label, sub, onClick, right, danger }) {
   return (
@@ -16,7 +17,7 @@ function Row({ icon, label, sub, onClick, right, danger }) {
 }
 
 // Tap your picture (top right) → this sheet
-export default function ProfileSheet({ profile, theme, onToggleTheme, onAccount, onHelp, installEvt, onInstall, onLogout, onClose }) {
+export default function ProfileSheet({ profile, theme, themeMode, onThemeMode, onToggleTheme, onAccount, onHelp, installEvt, onInstall, onLogout, onClose }) {
   const [confirm, setConfirm] = useState(false);
   const initial = (profile.full_name || '?').trim().slice(0, 1).toUpperCase();
   return (
@@ -30,8 +31,16 @@ export default function ProfileSheet({ profile, theme, onToggleTheme, onAccount,
         </div>
         <div className="menu-group">
           <Row icon="user" label={t('myAccount')} sub="Name, phone, password" onClick={onAccount} />
-          <Row icon="moon" label="Dark mode" onClick={onToggleTheme}
-               right={<span className={'switch' + (theme === 'dark' ? ' on' : '')} aria-hidden="true"><span /></span>} />
+          <div className="menu-row static">
+            <span className="menu-ico"><Icon name="moon" /></span>
+            <span className="menu-text"><span>Appearance</span><span className="menu-sub">System follows your phone's setting</span></span>
+          </div>
+          <div className="theme-seg" role="radiogroup" aria-label="Appearance">
+            {[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => (
+              <button key={k} role="radio" aria-checked={themeMode === k} className={'seg-btn' + (themeMode === k ? ' on' : '')}
+                      onClick={() => { haptic(); onThemeMode(k); }}>{l}</button>
+            ))}
+          </div>
           <Row icon="help" label="Help & troubleshooting" sub="Connection check, waiting bills, report a problem" onClick={onHelp} />
           {installEvt && <Row icon="download" label="Install Jalan App" sub="Add to your home screen" onClick={onInstall} />}
         </div>

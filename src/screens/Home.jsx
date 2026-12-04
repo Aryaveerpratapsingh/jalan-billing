@@ -1,29 +1,151 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import * as api from '@api';
 import { t, errorText } from '../i18n.js';
 import { money, todayIST, timeIST } from '../util.js';
+import Icon from '../icons.jsx';
+import Sheet from '../Sheet.jsx';
+import { Skeleton, usePullToRefresh, haptic } from '../feel.jsx';
+import ActivitySheet, { ActivityRow } from './sheets/ActivitySheet.jsx';
+import { IS_ADMIN } from '../appmode.js';
 
 const en = (k) => t(k).split(' / ')[0];
 const hi = (k) => t(k).split(' / ')[1] || '';
-const dayLabel = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'Asia/Kolkata' });
+const dayName = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' });
+const short = (n) => { n = Number(n) || 0; return n >= 1e7 ? '₹' + (n / 1e7).toFixed(1) + 'Cr' : n >= 1e5 ? '₹' + (n / 1e5).toFixed(1) + 'L' : n >= 1e3 ? '₹' + (n / 1e3).toFixed(1) + 'k' : '₹' + Math.round(n); };
+
+// The cards on Home, in their default order. People can hide or reorder them.
+export const CARDS = [
+  ['kpis', 'Money in & credit'],
+  ['target', 'Monthly target'],
+  ['attention', 'Needs you'],
+  ['activity', 'Latest activity'],
+  ['trend', '30-day trend'],
+  ['mix', 'What sells (30 days)'],
+  ['close', 'Day close'],
+  ['top', 'Top products today'],
+];
+function layoutFrom(prefs) {
+  const saved = (prefs && Array.isArray(prefs.home_cards)) ? prefs.home_cards.filter((x) => x && CARDS.some(([k]) => k === x.id)) : [];
+  const rest = CARDS.filter(([k]) => !saved.some((x) => x.id === k)).map(([k]) => ({ id: k, on: true }));
+  return [...saved.map((x) => ({ id: x.id, on: x.on !== false })), ...rest];
+}
+
+function Change({ now, then, label }) {
+  if (!(Number(then) > 0)) return null;
+  const pct = Math.round(((Number(now) - Number(then)) / Number(then)) * 100);
+  const cls = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
+  return <span className={'chg ' + cls}>{pct > 0 ? '↑' : pct < 0 ? '↓' : '='}{Math.abs(pct)}% <span className="chg-l">vs {label}</span></span>;
+}
+
+function Ring({ value, max, size = 112 }) {
+  const r = (size - 14) / 2; const c = 2 * Math.PI * r;
+  const p = max > 0 ? Math.min(1, value / max) : 0;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="ring" aria-hidden="true">
+      <circle cx={size / 2} cy={size / 2} r={r} className="ring-bg" strokeWidth="12" fill="none" />
+      <circle cx={size / 2} cy={size / 2} r={r} className="ring-fg" strokeWidth="12" fill="none" strokeLinecap="round"
+              strokeDasharray={c} strokeDashoffset={c * (1 - p)} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+      <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" className="ring-txt">{Math.round(p * 100)}%</text>
+    </svg>
+  );
+}
+
+function Trend({ rows }) {
+  const w = 320; const h = 90;
+  const vals = rows.map((x) => Number(x.total));
+  const max = Math.max(1, ...vals);
+  const pts = vals.map((v, i) => [(i / Math.max(1, vals.length - 1)) * w, h - 6 - (v / max) * (h - 14)]);
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  const total = vals.reduce((a, b) => a + b, 0);
+  const best = rows[vals.indexOf(Math.max(...vals))];
+  return (
+    <>
+      <svg viewBox={`0 0 ${w} ${h}`} className="trend" preserveAspectRatio="none" aria-label="Sales over the last 30 days">
+        <defs><linearGradient id="tg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="currentColor" stopOpacity=".28" /><stop offset="1" stopColor="currentColor" stopOpacity="0" /></linearGradient></defs>
+        <path d={line + ` L${w} ${h} L0 ${h} Z`} fill="url(#tg)" />
+        <path d={line} fill="none" stroke="currentColor" strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <div className="trend-foot">
+        <span>30 days <b>{money(Math.round(total))}</b></span>
+        <span>Avg/day <b>{short(total / Math.max(1, vals.length))}</b></span>
+        {best && Number(best.total) > 0 && <span>Best <b>{dayName(best.date)} {best.date.slice(8)}</b></span>}
+      </div>
+    </>
+  );
+}
+
+const NICE = { lalghora: 'Lal Ghora', besan: 'Besan', sattu: 'Sattu', flour: 'Flour', mix: 'Ready mixes' };
+const nice = (n) => NICE[n] || (n && n === n.toLowerCase() ? n.charAt(0).toUpperCase() + n.slice(1) : n);
+const MIX_COLORS = ['var(--accent)', '#e2a400', '#2f9e6b', '#d0564b', '#7a5cc7', '#8a8fa3'];
+function Mix({ rows }) {
+  const total = rows.reduce((a, x) => a + Number(x.amount), 0) || 1;
+  return (
+    <>
+      <div className="mix-bar">{rows.map((x, i) => <span key={x.name} style={{ width: (Number(x.amount) / total) * 100 + '%', background: MIX_COLORS[i % MIX_COLORS.length] }} />)}</div>
+      <div className="mix-legend">
+        {rows.map((x, i) => (
+          <div key={x.name} className="mix-row"><i style={{ background: MIX_COLORS[i % MIX_COLORS.length] }} /><span className="mix-name">{nice(x.name)}</span>
+            <span className="muted">{Math.round((Number(x.amount) / total) * 100)}%</span><b>{short(x.amount)}</b></div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Customize({ layout, onSave, onClose }) {
+  const [rows, setRows] = useState(layout);
+  const move = (i, k) => { const j = i + k; if (j < 0 || j >= rows.length) return; haptic(); const n = [...rows]; [n[i], n[j]] = [n[j], n[i]]; setRows(n); };
+  const flip = (i) => { haptic(); setRows(rows.map((x, j) => (j === i ? { ...x, on: !x.on } : x))); };
+  return (
+    <Sheet title="Customize Home" onClose={onClose}
+           footer={<><button className="btn ghost" onClick={() => setRows(CARDS.map(([k]) => ({ id: k, on: true })))}>Reset</button>
+                     <button className="btn primary" onClick={() => onSave(rows)}>Save</button></>}>
+      <p className="muted small">Show, hide or move the cards. Today's sales always stays on top.</p>
+      {rows.map((x, i) => (
+        <div key={x.id} className={'cz-row' + (x.on ? '' : ' off')}>
+          <button className={'switch' + (x.on ? ' on' : '')} onClick={() => flip(i)} aria-label={(x.on ? 'Hide ' : 'Show ') + CARDS.find(([k]) => k === x.id)[1]}><span /></button>
+          <span className="cz-name">{CARDS.find(([k]) => k === x.id)[1]}</span>
+          <button className="icon-btn" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up"><Icon name="up" size={18} /></button>
+          <button className="icon-btn" disabled={i === rows.length - 1} onClick={() => move(i, 1)} aria-label="Move down"><Icon name="down" size={18} /></button>
+        </div>
+      ))}
+    </Sheet>
+  );
+}
 
 // Owner home: how today is going, at one glance
-export default function Home({ active, goTo }) {
+export { short };
+export default function Home({ active, goTo, profile }) {
   const [date, setDate] = useState(todayIST());
   const [d, setD] = useState(null);
+  const [ins, setIns] = useState(null);
+  const [feed, setFeed] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [layout, setLayout] = useState(() => layoutFrom(profile && profile.prefs));
+  const [custom, setCustom] = useState(false);
+  const [feedOpen, setFeedOpen] = useState(false);
 
-  async function load(dt) {
+  const load = useCallback(async (dt) => {
     setBusy(true); setError('');
-    try { setD(await api.dashboard(dt || date)); } catch (e) { setError(errorText(e)); }
+    const day = dt || date;
+    const [a, b, c] = await Promise.allSettled([api.dashboard(day), api.insights(day), api.activityFeed(5)]);
+    if (a.status === 'fulfilled') setD(a.value); else setError(errorText(a.reason));
+    setIns(b.status === 'fulfilled' ? b.value : null);
+    setFeed(c.status === 'fulfilled' ? c.value : null);
     setBusy(false);
-  }
+  }, [date]);
   useEffect(() => { if (active) load(date); }, [active, date]);
+  const ptr = usePullToRefresh(() => load(), active && IS_ADMIN);
 
-  if (!d) return <div className="panel muted">{error || t('loading')}</div>;
+  async function saveLayout(rows) {
+    setLayout(rows); setCustom(false);
+    try { await api.updateMyPrefs({ home_cards: rows }); } catch (e) { setError(errorText(e)); }
+  }
+
+  if (!d) return <div className="home">{ptr}{error ? <p className="error">{error}</p> : <Skeleton hero lines={3} />}</div>;
   const s = d.sales || {};
-  const max = Math.max(1, ...(d.week || []).map((w) => Number(w.total)));
+  const isToday = date === todayIST();
   const todo = [
     [d.pending_accounts, 'pendingAccountsN', 'manageTab'],
     [d.pending_devices, 'pendingDevicesN', 'manageTab'],
@@ -34,34 +156,8 @@ export default function Home({ active, goTo }) {
   ].filter(([n]) => Number(n) > 0);
   const share = (n) => (Number(s.total) > 0 ? Math.round((Number(n) / Number(s.total)) * 100) : 0);
 
-  return (
-    <div className="home">
-      <div className="home-head">
-        <label className="date-chip" title="Choose a date">
-          📅 {date === todayIST() ? 'Today' : new Date(date + 'T12:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })} ▾
-          <input type="date" value={date} max={todayIST()} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Choose a date" />
-        </label>
-        <button className="btn small" disabled={busy} onClick={() => load()}>{busy ? '…' : '↻'} {t('refresh')}</button>
-      </div>
-      {error && <p className="error">{error}</p>}
-
-      {/* Big number */}
-      <section className="hero-card">
-        <div className="hero-label">{date === todayIST() ? t('todaySales') : `${t('salesOn')} ${date}`}</div>
-        <div className="hero-amount">{money(s.total)}</div>
-        <div className="hero-sub">{s.bills} {t('billsCount')}{Number(s.discount) > 0 ? ` · ${en('discountLbl')} ${money(s.discount)}` : ''}</div>
-        <div className="mode-bar" aria-hidden="true">
-          <span className="m-cash" style={{ width: share(s.cash) + '%' }} />
-          <span className="m-upi" style={{ width: share(s.upi) + '%' }} />
-          <span className="m-credit" style={{ width: share(s.credit) + '%' }} />
-        </div>
-        <div className="mode-legend">
-          <span><i className="m-cash" />{t('cashLbl')} {money(s.cash)}</span>
-          <span><i className="m-upi" />{t('upiLbl')} {money(s.upi)}</span>
-          <span><i className="m-credit" />{t('creditLbl')} {money(s.credit)}</span>
-        </div>
-      </section>
-
+  const card = {
+    kpis: () => (
       <div className="kpi-grid">
         <div className="kpi"><div className="kpi-l">{t('receivedLbl')}</div><div className="kpi-v">{money(d.received)}</div></div>
         <div className="kpi"><div className="kpi-l">{t('returnsLbl')}</div><div className="kpi-v">{money(d.returns)}</div></div>
@@ -70,8 +166,65 @@ export default function Home({ active, goTo }) {
         <div className="kpi"><div className="kpi-l">{t('cancelledLbl')}</div><div className={'kpi-v' + (s.cancelled ? ' warn' : '')}>{s.cancelled || 0}</div>
           {Number(s.offline) > 0 && <div className="kpi-note">📴 {s.offline} {en('offlineLbl')}</div>}</div>
       </div>
-
-      {/* Day close */}
+    ),
+    target: () => {
+      if (!ins) return null;
+      const tg = Number(ins.target); const mtd = Number(ins.mtd);
+      const monthName = new Date(ins.date + 'T12:00:00Z').toLocaleDateString('en-IN', { month: 'long', timeZone: 'UTC' });
+      if (!(tg > 0)) {
+        return (
+          <section className="panel target-card">
+            <div className="label">This month</div>
+            <div className="target-row"><div><div className="target-big">{money(mtd)}</div><div className="muted small">{ins.mtd_bills} bills in {monthName}</div>
+              <Change now={mtd} then={ins.last_mtd} label="same days last month" /></div></div>
+            <div className="muted small target-hint"><Icon name="target" size={16} /> Set a monthly target in Manage → Settings to see progress here.</div>
+          </section>
+        );
+      }
+      const pace = tg * (ins.day_of_month / ins.days_in_month);
+      const gap = mtd - pace;
+      const left = Math.max(0, tg - mtd); const daysLeft = Math.max(1, ins.days_in_month - ins.day_of_month + (isToday ? 1 : 0));
+      return (
+        <section className="panel target-card">
+          <div className="label">{monthName} target</div>
+          <div className="target-row">
+            <Ring value={mtd} max={tg} />
+            <div>
+              <div className="target-big">{money(mtd)}</div>
+              <div className="muted small">of {money(tg)}</div>
+              <div className={'pace ' + (gap >= 0 ? 'ok' : 'behind')}>{gap >= 0 ? `Ahead of pace by ${short(gap)}` : `Behind pace by ${short(-gap)}`}</div>
+              {left > 0 && <div className="muted small">Need {short(left / daysLeft)}/day for {daysLeft} more day{daysLeft > 1 ? 's' : ''}</div>}
+              <Change now={mtd} then={ins.last_mtd} label="last month" />
+            </div>
+          </div>
+        </section>
+      );
+    },
+    attention: () => (
+      <section className="panel">
+        <div className="label">⚡ {t('needsYou')}</div>
+        {todo.length === 0 && <div className="all-clear">✅ {t('allClear')}</div>}
+        {todo.map(([n, k, tab]) => (
+          <button key={k} className="todo-row" onClick={() => tab && goTo && goTo(tab)} disabled={!tab}>
+            <span className="todo-n">{n}</span><span>{en(k)}{hi(k) && <span className="muted small"> · {hi(k)}</span>}</span>
+            {tab && <span className="todo-go">›</span>}
+          </button>
+        ))}
+      </section>
+    ),
+    activity: () => (feed ? (
+      <section className="panel">
+        <div className="label-row"><span className="label">Latest activity</span><button className="link-btn" onClick={() => setFeedOpen(true)}>See all</button></div>
+        {feed.length === 0 ? <div className="muted">Nothing yet</div> : <div className="act-list">{feed.map((x, i) => <ActivityRow key={x.kind + x.at + i} x={x} />)}</div>}
+      </section>
+    ) : null),
+    trend: () => (ins && ins.trend30 ? (
+      <section className="panel trend-card"><div className="label">📈 Last 30 days</div><Trend rows={ins.trend30} /></section>
+    ) : null),
+    mix: () => (ins && (ins.mix30 || []).length > 0 ? (
+      <section className="panel"><div className="label">What sells · 30 days</div><Mix rows={ins.mix30} /></section>
+    ) : null),
+    close: () => (
       <section className="panel">
         <div className="label">🔒 {t('dayCloseLbl')}</div>
         {d.closing ? (
@@ -84,45 +237,60 @@ export default function Home({ active, goTo }) {
           </div>
         ) : <div className="muted">{t('notClosedYet')}</div>}
       </section>
-
-      {/* Needs attention */}
+    ),
+    top: () => ((d.top_products || []).length > 0 ? (
       <section className="panel">
-        <div className="label">⚡ {t('needsYou')}</div>
-        {todo.length === 0 && <div className="all-clear">✅ {t('allClear')}</div>}
-        {todo.map(([n, k, tab]) => (
-          <button key={k} className="todo-row" onClick={() => tab && goTo && goTo(tab)} disabled={!tab}>
-            <span className="todo-n">{n}</span><span>{en(k)}{hi(k) && <span className="muted small"> · {hi(k)}</span>}</span>
-            {tab && <span className="todo-go">›</span>}
-          </button>
+        <div className="label">🏆 {isToday ? t('topToday') : 'Top products that day'}</div>
+        {d.top_products.map((p, i) => (
+          <div key={p.name} className="top-row"><span className="top-rank">{i + 1}</span><span className="top-name">{p.name}</span>
+            <span className="muted">×{Number(p.qty)}</span><b>{money(p.amount)}</b></div>
         ))}
       </section>
+    ) : null),
+  };
 
-      {/* 7-day trend */}
-      <section className="panel">
-        <div className="label">📈 {t('last7')}</div>
-        <div className="bars">
-          {(d.week || []).map((w, i) => (
-            <div key={w.date} className={'bar-col' + (w.date === d.date ? ' on' : '')} title={`${w.date}: ${money(w.total)}`}>
-              <div className="bar-val">{Number(w.total) > 0 ? money(Math.round(Number(w.total))) : ''}</div>
-              <div className="bar" style={{ height: Math.max(2, (Number(w.total) / max) * 100) + '%', animationDelay: i * 60 + 'ms' }} />
-              <div className="bar-day">{dayLabel(w.date)}</div>
-            </div>
-          ))}
+  return (
+    <div className="home">
+      {ptr}
+      <div className="home-head">
+        <label className="date-chip" title="Choose a date">
+          📅 {isToday ? 'Today' : new Date(date + 'T12:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })} ▾
+          <input type="date" value={date} max={todayIST()} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Choose a date" />
+        </label>
+        <div className="home-tools">
+          <button className="icon-btn" onClick={() => { haptic(); setCustom(true); }} aria-label="Customize Home"><Icon name="sliders" size={20} /></button>
+          <button className="btn small" disabled={busy} onClick={() => { haptic(); load(); }}>{busy ? '…' : '↻'} {t('refresh')}</button>
+        </div>
+      </div>
+      {error && <p className="error">{error}</p>}
+
+      <section className="hero-card">
+        <div className="hero-label">{isToday ? t('todaySales') : `${t('salesOn')} ${date}`}</div>
+        <div className="hero-amount">{money(s.total)}</div>
+        <div className="hero-sub">{s.bills} {t('billsCount')}{Number(s.discount) > 0 ? ` · ${en('discountLbl')} ${money(s.discount)}` : ''}</div>
+        {ins && !(isToday && Number(ins.today) === 0) && (
+          <div className="chg-row">
+            <Change now={ins.today} then={ins.yesterday} label={isToday ? 'yesterday' : 'day before'} />
+            <Change now={ins.today} then={ins.last_week_day} label={'last ' + dayName(date)} />
+          </div>
+        )}
+        <div className="mode-bar" aria-hidden="true">
+          <span className="m-cash" style={{ width: share(s.cash) + '%' }} />
+          <span className="m-upi" style={{ width: share(s.upi) + '%' }} />
+          <span className="m-credit" style={{ width: share(s.credit) + '%' }} />
+        </div>
+        <div className="mode-legend">
+          <span><i className="m-cash" />{t('cashLbl')} {money(s.cash)}</span>
+          <span><i className="m-upi" />{t('upiLbl')} {money(s.upi)}</span>
+          <span><i className="m-credit" />{t('creditLbl')} {money(s.credit)}</span>
         </div>
       </section>
 
-      {/* Top products */}
-      {(d.top_products || []).length > 0 && (
-        <section className="panel">
-          <div className="label">🏆 {t('topToday')}</div>
-          {(d.top_products || []).map((p, i) => (
-            <div key={p.name} className="top-row">
-              <span className="top-rank">{i + 1}</span><span className="top-name">{p.name}</span>
-              <span className="muted">×{Number(p.qty)}</span><b>{money(p.amount)}</b>
-            </div>
-          ))}
-        </section>
-      )}
+      {layout.filter((x) => x.on).map((x) => { const C = card[x.id]; const el = C ? C() : null; return el ? <div key={x.id} className="home-card" data-card={x.id}>{el}</div> : null; })}
+
+      {custom && <Customize layout={layout} onSave={saveLayout} onClose={() => setCustom(false)} />}
+      {feedOpen && <ActivitySheet onClose={() => setFeedOpen(false)} />}
     </div>
   );
 }
+
