@@ -883,3 +883,8 @@ button.switch { border: 0; cursor: pointer; padding: 0; }
 [data-theme="dark"] .status-pill.ok { background: #143a29; color: #8ff0bd; } [data-theme="dark"] .status-pill.bad { background: #3d1c19; color: #ffb3aa; }
 tr.tap { cursor: pointer; } .linkish { color: var(--accent); font-weight: 700; }
 .btn.wide { width: 100%; margin-top: 10px; }
+/* v9: GST */
+.gst-box { border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); margin: 6px 0; padding: 4px 0; }
+.gst-box .sum-row { font-size: 14px; color: var(--muted); }
+.change-row { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.change-row:last-child { border-bottom: 0; }

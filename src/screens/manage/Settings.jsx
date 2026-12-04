@@ -28,6 +28,8 @@ export default function Settings({ active, profile }) {
       const s = await api.getSettings();
       const v = {};
       FIELDS.forEach(([k]) => { v[k] = s[k] == null ? '' : String(s[k]); });
+      v.gst_mode = s.gst_mode === 'ADD' || s.gst_mode === 'INCL' ? s.gst_mode : 'OFF';
+      v.round_bills = s.round_bills == null ? '1' : String(s.round_bills);
       setVals(v); setOrig(v);
     } catch (e) { setError(errorText(e)); }
   }
@@ -36,6 +38,8 @@ export default function Settings({ active, profile }) {
   async function save() {
     setBusy(true); setError(''); setMsg('');
     try {
+      if (vals.gst_mode !== orig.gst_mode) await api.updateSetting('gst_mode', vals.gst_mode, true);
+      if (vals.round_bills !== orig.round_bills) await api.updateSetting('round_bills', Number(vals.round_bills), false);
       for (const [k, , isText] of FIELDS) {
         if (vals[k] !== orig[k]) await api.updateSetting(k, isText ? vals[k].trim() : Number(vals[k] || 0), isText);
       }
@@ -50,6 +54,14 @@ export default function Settings({ active, profile }) {
     <section className="panel">
       <h2>{t('settingsTab')}</h2>
       {!isOwner && <div className="warn-note">{t('ownerOnlySettings')}</div>}
+      <label>{t('gstModeLbl')}
+        <select disabled={!isOwner} value={vals.gst_mode} onChange={(e) => setVals({ ...vals, gst_mode: e.target.value })}>
+          {['ADD', 'INCL', 'OFF'].map((m) => <option key={m} value={m}>{t('gstMode' + m)}</option>)}
+        </select>
+      </label>
+      <p className="muted small">GST % for each product is set in Products &amp; rates. Changing this affects new bills only.</p>
+      <label className="check"><input type="checkbox" disabled={!isOwner} checked={vals.round_bills !== '0'}
+        onChange={(e) => setVals({ ...vals, round_bills: e.target.checked ? '1' : '0' })} /> {t('roundBills')}</label>
       {FIELDS.map(([k, label, isText]) => (
         <label key={k}>{t(label)}
           <input disabled={!isOwner} inputMode={isText ? 'text' : 'decimal'} value={vals[k]}

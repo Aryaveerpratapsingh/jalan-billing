@@ -87,7 +87,7 @@ export async function searchAll(q) { return check(await sb.rpc('search_all', { p
 export async function updateMyPrefs(prefs) { return check(await sb.rpc('update_my_prefs', { p_prefs: prefs })); }
 export async function getBill(id) {
   const row = check(await sb.from('bills')
-    .select('id, bill_no, bill_time, bill_date, customer_id, customer_type, customer_name, billed_by_name, payment_mode, subtotal, discount, discount_reason, total, status, cancel_reason, offline_at, client_ref')
+    .select('id, bill_no, bill_time, bill_date, customer_id, customer_type, customer_name, billed_by_name, payment_mode, subtotal, discount, discount_reason, total, status, cancel_reason, offline_at, client_ref, taxable, gst_amount, round_off, gst_mode')
     .eq('id', id).maybeSingle());
   if (!row) throw new Error('Bill not found');
   return { ...row, customer_name: row.customer_name || 'Cash customer', items: await getBillItems(id) };
@@ -141,7 +141,7 @@ export async function loadCatalog() {
   const [customers, products, prices, stock, settings, types, schemes] = await Promise.all([
     sb.from('customer_list').select('id, name, phone, customer_type, credit_allowed, approved, bills_90d')
       .order('bills_90d', { ascending: false }).order('name'),
-    sb.from('products').select('id, name, pack_size, unit, pack_per_carton, category, barcode').eq('active', true).order('id'),
+    sb.from('products').select('id, name, pack_size, unit, pack_per_carton, category, barcode, gst_rate, hsn_code').eq('active', true).order('id'),
     sb.from('current_prices').select('product_id, customer_type, rate'),
     sb.from('stock_on_hand').select('product_id, qty'),
     sb.from('settings').select('key, num_value, text_value'),
@@ -175,11 +175,11 @@ export async function createBill({ customerId, newCustomer, paymentMode, items, 
   }));
 }
 export async function getBillItems(billId) {
-  return check(await sb.from('bill_items').select('product_id, qty, rate, amount, is_free').eq('bill_id', billId).order('id'));
+  return check(await sb.from('bill_items').select('product_id, qty, rate, amount, is_free, gst_rate, taxable, gst_amount, hsn_code').eq('bill_id', billId).order('id'));
 }
 export async function listBillsForDate(date) {
   const rows = check(await sb.from('bills')
-    .select('id, bill_no, bill_time, bill_date, customer_id, customer_type, customer_name, billed_by_name, payment_mode, subtotal, discount, discount_reason, total, status, cancel_reason, offline_at, client_ref, customers(name, approved)')
+    .select('id, bill_no, bill_time, bill_date, customer_id, customer_type, customer_name, billed_by_name, payment_mode, subtotal, discount, discount_reason, total, status, cancel_reason, offline_at, client_ref, taxable, gst_amount, round_off, gst_mode, customers(name, approved)')
     .eq('bill_date', date).order('id', { ascending: false }));
   return rows.map((r) => ({
     ...r,
@@ -318,12 +318,15 @@ export async function reopenDay(date) { check(await sb.rpc('reopen_day', { p_dat
 
 // ---------- owner / CMA: products, rates, schemes, settings ----------
 export async function listProducts() {
-  return check(await sb.from('products').select('id, name, pack_size, unit, pack_per_carton, category, barcode, active').order('id'));
+  return check(await sb.from('products').select('id, name, pack_size, unit, pack_per_carton, category, barcode, active, gst_rate, hsn_code').order('id'));
 }
 export async function addProduct(fields) { check(await sb.from('products').insert(fields)); }
 export async function updateProduct(id, fields) {
   const rows = check(await sb.from('products').update(fields).eq('id', id).select('id'));
   if (!rows || rows.length === 0) throw new Error('Not allowed for your role');
+}
+export async function productChanges(limit = 30) {
+  return check(await sb.from('product_changes').select('id, product_id, field, old_value, new_value, by_name, at').order('at', { ascending: false }).limit(limit));
 }
 export async function allPrices() { return check(await sb.from('current_prices').select('product_id, customer_type, rate')); }
 export async function setRate(productId, type, rate) {
@@ -366,7 +369,7 @@ export async function markProblemFixed(id) {
 }
 export async function exportData(from, to) {
   const [bills, pays, rets] = await Promise.all([
-    sb.from('bills').select('bill_no, bill_date, bill_time, offline_at, customer_name, customer_type, payment_mode, subtotal, discount, discount_reason, total, status, cancel_reason, billed_by_name, bill_items(product_id, qty, rate, amount, is_free)')
+    sb.from('bills').select('bill_no, bill_date, bill_time, offline_at, customer_name, customer_type, payment_mode, subtotal, discount, discount_reason, taxable, gst_amount, round_off, gst_mode, total, status, cancel_reason, billed_by_name, bill_items(product_id, qty, rate, amount, is_free, gst_rate, taxable, gst_amount, hsn_code)')
       .gte('bill_date', from).lte('bill_date', to).order('id'),
     sb.from('payments').select('pay_date, amount, mode, note, customers(name), payment_cancellations(reason)').gte('pay_date', from).lte('pay_date', to).order('id'),
     sb.from('bill_returns').select('return_date, qty, amount, refund_mode, restocked, reason, product_id, bills(bill_no)').gte('return_date', from).lte('return_date', to).order('id'),

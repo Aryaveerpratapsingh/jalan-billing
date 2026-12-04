@@ -5,6 +5,7 @@ import { t, errorText, customerLabel } from '../i18n.js';
 import { can } from '../perms.js';
 import { money, qtyText, printBill, todayIST } from '../util.js';
 import Receipt from './Receipt.jsx';
+import { computeBill, gstMode, pctText } from '../gst.js';
 import { productFamily } from '../brand.js';
 import { activeTypes, typeLabel, typeClass, setTypes } from '../types.js';
 import {
@@ -160,7 +161,14 @@ export default function NewBill({ active, profile }) {
   const subtotal = round2(lines.reduce((s, l) => s + l.amount, 0));
   const discNum = Number(discInput || 0);
   const discount = round2(discMode === 'PCT' ? subtotal * discNum / 100 : discNum);
-  const total = round2(subtotal - discount);
+  // GST: same maths as the database; GST % per product is set by Admins in Manage
+  const mode = gstMode(cat && cat.settings);
+  const roundOn = !(cat && cat.settings && Number(cat.settings.round_bills) === 0);
+  const paid = lines.filter((l) => Number(l.qty) > 0 && l.rate != null);
+  const gstOf = (pid) => { const p = prod(pid); return p && p.gst_rate != null ? Number(p.gst_rate) : 0; };
+  const calc = computeBill(paid.map((l) => ({ amount: l.amount, gst_rate: gstOf(l.product_id) })), discount, mode, roundOn);
+  const total = calc.total;
+  const halfGst = round2(calc.gst / 2);
   const maxPct = Number(cat ? cat.maxStaffDiscountPct || 0 : 0);
   const staffMax = round2(subtotal * maxPct / 100);
   const overLimit = isStaff && discount > staffMax;
@@ -229,7 +237,8 @@ export default function NewBill({ active, profile }) {
   function localItems() {
     const out = [];
     lines.filter((l) => Number(l.qty) > 0).forEach((l) => {
-      out.push({ product_id: l.product_id, qty: Number(l.qty), rate: l.rate, amount: l.amount, is_free: false });
+      const k = paid.indexOf(l); const g = k >= 0 ? calc.per[k] : { rate: 0, taxable: l.amount, gst: 0 };
+      out.push({ product_id: l.product_id, qty: Number(l.qty), rate: l.rate, amount: l.amount, is_free: false, gst_rate: g.rate, taxable: g.taxable, gst_amount: g.gst });
       l.free.forEach((f) => out.push({ product_id: f.product_id, qty: f.qty, rate: 0, amount: 0, is_free: true }));
     });
     return out;
@@ -269,6 +278,7 @@ export default function NewBill({ active, profile }) {
       const receipt = {
         bill_no: '', bill_time: offlineAt, customer_name: chosen ? chosen.name : typed, customer_type: custType,
         payment_mode: payment, subtotal, discount, total, billed_by_name: profile.full_name, status: 'ACTIVE', provisional: true,
+        taxable: calc.taxable, gst_amount: calc.gst, round_off: calc.roundOff, gst_mode: mode,
       };
       const p = addPending({ clientRef, payload, offlineAt, receipt });
       setCachedAt(offlineAt);
@@ -446,7 +456,7 @@ export default function NewBill({ active, profile }) {
                 <div className="line" key={l.product_id}>
                   <div className="line-name">
                     {productName(l.product_id)}
-                    <div className="muted small">{l.rate != null ? money(l.rate) : t('noRate')} × {qtyText(l.qty || 0)}</div>
+                    <div className="muted small">{l.rate != null ? money(l.rate) : t('noRate')} × {qtyText(l.qty || 0)}{mode !== 'OFF' ? ` · GST ${pctText(gstOf(l.product_id))}` : ''}</div>
                     {l.free.map((f, i) => (
                       <div key={i} className="free-note">🎁 +{qtyText(f.qty)} {productName(f.product_id)} {t('free')}</div>
                     ))}
@@ -486,6 +496,15 @@ export default function NewBill({ active, profile }) {
           </div>
           <span className="num disc-amt">− {money(discount)}</span>
         </div>
+        {mode !== 'OFF' && subtotal > 0 && (
+          <div className="gst-box">
+            <div className="sum-row"><span>{t('taxableValue')}</span><span className="num">{money(calc.taxable)}</span></div>
+            <div className="sum-row"><span>CGST</span><span className="num">{money(halfGst)}</span></div>
+            <div className="sum-row"><span>SGST</span><span className="num">{money(round2(calc.gst - halfGst))}</span></div>
+            {mode === 'INCL' && <div className="muted small">{t('gstIncluded')}</div>}
+          </div>
+        )}
+        {calc.roundOff !== 0 && <div className="sum-row muted"><span>{t('roundOff')}</span><span className="num">{calc.roundOff > 0 ? '+' : '−'} {money(Math.abs(calc.roundOff))}</span></div>}
         {isStaff && <div className="muted small">{t('maxDiscount')}: {maxPct}% ({money(staffMax)})</div>}
         {discount > 0 && <input placeholder={t('discountReason')} value={discReason} onChange={(e) => setDiscReason(e.target.value)} />}
         {(overLimit || overBill) && <p className="error">{overBill ? t('overBill') : t('overLimit')}</p>}
