@@ -1,6 +1,7 @@
 // The DEMO plug: same screens, a pretend database kept in memory, with the
 // same rules as the real one. Nothing is saved; reloading starts fresh.
 // "Simulate no internet" (Help panel) makes every call fail like a lost connection.
+import { computeBill, gstMode } from './gst.js';
 import { todayIST } from './util.js';
 import { APP, IS_POS, IS_ALL } from './appmode.js';
 import { setTypes } from './types.js';
@@ -23,16 +24,16 @@ const db = {
   factor: { RETAIL: 1.0, UPPER_BAZAR: 0.92, DISTRIBUTOR: 0.88, PANDRA: 0.95 },  // DUMMY rates
   rateOverride: {},                                                            // "pid|type" -> rate set by owner
   products: [
-    { id: 1, name: 'Chana Besan', pack_size: '1 kg', unit: 'pcs', base: 120, pack_per_carton: 20, category: 'besan', barcode: null, active: true },
-    { id: 2, name: 'Chana Besan', pack_size: '500 g', unit: 'pcs', base: 62, pack_per_carton: 40, category: 'besan', barcode: null, active: true },
-    { id: 3, name: 'Chana Besan', pack_size: '200 g', unit: 'pcs', base: 26, pack_per_carton: null, category: 'besan', barcode: null, active: true },
-    { id: 4, name: 'Sattu Pro', pack_size: '500 g', unit: 'pcs', base: 99, pack_per_carton: 24, category: 'sattu', barcode: null, active: true },
-    { id: 5, name: 'Sattu Pro', pack_size: '200 g', unit: 'pcs', base: 45, pack_per_carton: null, category: 'sattu', barcode: null, active: true },
-    { id: 6, name: 'Lal Ghora Special Sattu', pack_size: '500 g', unit: 'pcs', base: 70, pack_per_carton: null, category: 'lalghora', barcode: null, active: true },
-    { id: 7, name: 'Lal Ghora Special Sattu', pack_size: '10 kg bag', unit: 'bag', base: 1300, pack_per_carton: null, category: 'lalghora', barcode: null, active: true },
-    { id: 8, name: 'Maida', pack_size: '500 g', unit: 'pcs', base: 28, pack_per_carton: null, category: 'flour', barcode: null, active: true },
-    { id: 9, name: 'Sooji', pack_size: '500 g', unit: 'pcs', base: 30, pack_per_carton: null, category: 'flour', barcode: null, active: true },
-    { id: 10, name: 'Khaman Dhokla Mix', pack_size: '200 g', unit: 'pcs', base: 60, pack_per_carton: null, category: 'mix', barcode: null, active: true },
+    { id: 1, name: 'Chana Besan', pack_size: '1 kg', unit: 'pcs', base: 120, pack_per_carton: 20, category: 'besan', barcode: null, active: true, gst_rate: 5, hsn_code: null },
+    { id: 2, name: 'Chana Besan', pack_size: '500 g', unit: 'pcs', base: 62, pack_per_carton: 40, category: 'besan', barcode: null, active: true, gst_rate: 5, hsn_code: null },
+    { id: 3, name: 'Chana Besan', pack_size: '200 g', unit: 'pcs', base: 26, pack_per_carton: null, category: 'besan', barcode: null, active: true, gst_rate: 5, hsn_code: null },
+    { id: 4, name: 'Sattu Pro', pack_size: '500 g', unit: 'pcs', base: 99, pack_per_carton: 24, category: 'sattu', barcode: null, active: true, gst_rate: 5, hsn_code: null },
+    { id: 5, name: 'Sattu Pro', pack_size: '200 g', unit: 'pcs', base: 45, pack_per_carton: null, category: 'sattu', barcode: null, active: true, gst_rate: 5, hsn_code: null },
+    { id: 6, name: 'Lal Ghora Special Sattu', pack_size: '500 g', unit: 'pcs', base: 70, pack_per_carton: null, category: 'lalghora', barcode: null, active: true, gst_rate: 5, hsn_code: null },
+    { id: 7, name: 'Lal Ghora Special Sattu', pack_size: '10 kg bag', unit: 'bag', base: 1300, pack_per_carton: null, category: 'lalghora', barcode: null, active: true, gst_rate: 5, hsn_code: null },
+    { id: 8, name: 'Maida', pack_size: '500 g', unit: 'pcs', base: 28, pack_per_carton: null, category: 'flour', barcode: null, active: true, gst_rate: 5, hsn_code: null },
+    { id: 9, name: 'Sooji', pack_size: '500 g', unit: 'pcs', base: 30, pack_per_carton: null, category: 'flour', barcode: null, active: true, gst_rate: 5, hsn_code: null },
+    { id: 10, name: 'Khaman Dhokla Mix', pack_size: '200 g', unit: 'pcs', base: 60, pack_per_carton: null, category: 'mix', barcode: null, active: true, gst_rate: 5, hsn_code: null },
   ],
   customers: [
     { id: 1, name: 'Cash customer', phone: null, customer_type: 'RETAIL', credit_allowed: false, credit_limit: null, approved: true, active: true, past: 0 },
@@ -45,7 +46,7 @@ const db = {
     { id: 8, name: 'Sunita Devi (DUMMY)', phone: null, customer_type: 'RETAIL', credit_allowed: false, credit_limit: null, approved: true, active: true, past: 2 },
     { id: 9, name: 'Sharma General Store (DUMMY)', phone: null, customer_type: 'RETAIL', credit_allowed: false, credit_limit: null, approved: true, active: true, past: 1 },
   ],
-  settings: { max_staff_discount_pct: 5, big_discount_alert_pct: 3, low_stock_level: 10, upi_id: 'jalan-demo@example', upi_name: 'Jalan Flour Mills (DEMO)', monthly_target: 150000 },
+  settings: { max_staff_discount_pct: 5, big_discount_alert_pct: 3, low_stock_level: 10, upi_id: 'jalan-demo@example', upi_name: 'Jalan Flour Mills (DEMO)', monthly_target: 150000, gst_mode: 'ADD', round_bills: 1 },
   schemes: [{ id: 1, name: 'Besan 1 kg: 10 + 1 free', product_id: 1, customer_type: null, buy_qty: 10, free_product_id: null, free_qty: 1, valid_from: daysAgo(30), valid_to: null, active: true }],
   salesmen: [
     { id: 1, name: 'Raju (DUMMY)', phone: '9000000011', rate_type: 'RETAIL', active: true },
@@ -512,9 +513,13 @@ export async function createBill({ customerId, newCustomer, paymentMode, items, 
     const pct = db.settings.max_staff_discount_pct;
     if (disc > round2(subtotal * pct / 100)) fail(`Discount above ${pct} percent needs the owner or CMA`);
   }
+  const mode = gstMode(db.settings);
+  const calc = computeBill(lines.map((l) => ({ amount: l.amount, gst_rate: (db.products.find((p) => p.id === l.product_id) || {}).gst_rate })), disc, mode, Number(db.settings.round_bills) !== 0);
+  lines.forEach((l, i) => { const g = calc.per[i]; const pr = db.products.find((p) => p.id === l.product_id) || {};
+    Object.assign(l, { gst_rate: g.rate, taxable: g.taxable, gst_amount: g.gst, hsn_code: pr.hsn_code || null }); });
   if (paymentMode === 'UDHAAR' && cust.credit_limit != null && !hasPerm('credit_over')) {
     const bal = ledgerFor(cust).balance;
-    if (bal + subtotal - disc > cust.credit_limit) fail(`Credit limit crossed for ${cust.name}: limit ${cust.credit_limit}, already due ${bal}`);
+    if (bal + calc.total > cust.credit_limit) fail(`Credit limit crossed for ${cust.name}: limit ${cust.credit_limit}, already due ${bal}`);
   }
 
   db.seq += 1;
@@ -522,7 +527,8 @@ export async function createBill({ customerId, newCustomer, paymentMode, items, 
     id: db.seq, bill_no: nextBillNo(day), bill_time: new Date().toISOString(), bill_date: day,
     customer_id: cust.id, customer_type: cust.customer_type, customer_name: cust.name, billed_by_name: profile.full_name,
     payment_mode: paymentMode, subtotal, discount: disc, discount_reason: disc > 0 && discountReason ? discountReason : null,
-    total: round2(subtotal - disc), status: 'ACTIVE', cancel_reason: null, client_ref: clientRef || null, offline_at: offlineAt || null,
+    total: calc.total, status: 'ACTIVE', cancel_reason: null, client_ref: clientRef || null, offline_at: offlineAt || null,
+    taxable: calc.taxable, gst_amount: calc.gst, round_off: calc.roundOff, gst_mode: mode,
   };
   db.bills.push(bill);
   lines.forEach((l) => {
@@ -533,7 +539,7 @@ export async function createBill({ customerId, newCustomer, paymentMode, items, 
       const sets = Math.floor(l.qty / s.buy_qty);
       if (sets > 0) {
         const fp = s.free_product_id || s.product_id;
-        db.items.push({ bill_id: bill.id, product_id: fp, qty: sets * s.free_qty, rate: 0, amount: 0, is_free: true });
+        db.items.push({ bill_id: bill.id, product_id: fp, qty: sets * s.free_qty, rate: 0, amount: 0, is_free: true, gst_rate: 0, taxable: 0, gst_amount: 0 });
         stockMove(fp, -(sets * s.free_qty), 'SALE', 'Free: ' + s.name);
       }
     });
@@ -908,16 +914,24 @@ export async function addProduct(fields) {
   needPerm('rates');
   if (db.products.some((p) => p.name === fields.name && p.pack_size === fields.pack_size)) fail('duplicate key value violates unique constraint "products_name_pack_size_key"');
   const id = Math.max(...db.products.map((p) => p.id)) + 1;
-  db.products.push({ id, unit: 'pcs', pack_per_carton: null, category: null, barcode: null, active: true, ...fields, base: 0 });
+  db.products.push({ id, unit: 'pcs', pack_per_carton: null, category: null, barcode: null, active: true, gst_rate: null, hsn_code: null, ...fields, base: 0 });
   db.stock[id] = 0;
   Object.keys(db.factor).forEach((tp) => { db.rateOverride[id + '|' + tp] = null; });
 }
+const productLog = [];
 export async function updateProduct(id, fields) {
   await pause();
   needPerm('rates');
   if (fields.barcode && db.products.some((p) => p.id !== id && p.barcode === fields.barcode)) fail('duplicate key value violates unique constraint "products_barcode_uniq"');
-  Object.assign(db.products.find((p) => p.id === id), fields);
+  if (fields.gst_rate != null && (fields.gst_rate < 0 || fields.gst_rate > 28)) fail('new row for relation "products" violates check constraint "products_gst_rate_ok"');
+  const p = db.products.find((x) => x.id === id);
+  const log = (field, o, n) => { if (String(o ?? '') !== String(n ?? '')) productLog.unshift({ id: productLog.length + 1, product_id: id, field, old_value: o == null ? null : String(o), new_value: n == null ? null : String(n), by_name: profile.full_name, at: new Date().toISOString() }); };
+  if ('gst_rate' in fields) log('GST %', p.gst_rate, fields.gst_rate);
+  if ('hsn_code' in fields) log('HSN', p.hsn_code, fields.hsn_code);
+  if ('name' in fields || 'pack_size' in fields) log('Name / pack', p.name + ' ' + p.pack_size, (fields.name ?? p.name) + ' ' + (fields.pack_size ?? p.pack_size));
+  Object.assign(p, fields);
 }
+export async function productChanges(limit = 30) { await pause(); return productLog.slice(0, limit).map((x) => ({ ...x })); }
 export async function allPrices() {
   await pause();
   return db.products.flatMap((p) => db.types.map((tp) => ({ product_id: p.id, customer_type: tp.code, rate: rate(p.id, tp.code) }))).filter((x) => x.rate != null);

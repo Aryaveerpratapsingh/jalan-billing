@@ -79,7 +79,7 @@ async def main():
         await pg.locator('.pack[aria-label="Maida 500 g"]').click()
         await pg.locator('.cash-row input').fill('100')
         change = await pg.locator('.change').inner_text()
-        check('cash received 100 on 56 -> give back 44', '44.00' in change, change)
+        check('cash received 100 on 56 + 5% GST = 59 -> give back 41', '41.00' in change, change)
         await btn('Save Bill').click()
         await pg.wait_for_selector('.receipt')
         rc = await pg.locator('.receipt').inner_text()

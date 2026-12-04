@@ -51,7 +51,7 @@ async def run(width, height, tag):
         r_dist = await rate_of(pg, 'Chana Besan 1 kg')
         check(f'[{tag}] rates change with type (Retail 120 -> Distributor 105.60)', r_retail == '₹120.00' and r_dist == '₹105.60', (r_retail, r_dist))
         total = (await pg.locator('.total').inner_text()).strip()
-        check(f'[{tag}] cart re-priced at distributor rate', total == '₹211.20', total)
+        check(f'[{tag}] cart re-priced at distributor rate (211.20 + 5% GST, rounded)', total == '₹222.00', total)
         warn = await pg.locator('.warn-note', has_text='Type the customer name').count()
         save_disabled = await pg.get_by_role('button', name='Save Bill / बिल सेव करें').is_disabled()
         check(f'[{tag}] distributor with no name: asks for name, Save blocked', warn == 1 and save_disabled)

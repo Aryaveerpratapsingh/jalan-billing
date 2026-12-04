@@ -888,3 +888,4 @@ tr.tap { cursor: pointer; } .linkish { color: var(--accent); font-weight: 700; }
 .gst-box .sum-row { font-size: 14px; color: var(--muted); }
 .change-row { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .change-row:last-child { border-bottom: 0; }
+.r-items th + th, .r-items td + td { padding-left: 6px; }
