@@ -172,6 +172,21 @@ export default function NewBill({ active, profile }) {
   const maxPct = Number(cat ? cat.maxStaffDiscountPct || 0 : 0);
   const staffMax = round2(subtotal * maxPct / 100);
   const overLimit = isStaff && discount > staffMax;
+  // Lines asking for more than the stock (paid + free goods of the same product added together)
+  const overStock = (() => {
+    const need = {};
+    lines.forEach((l) => {
+      need[l.product_id] = (need[l.product_id] || 0) + Number(l.qty || 0);
+      (l.free || []).forEach((f) => { need[f.product_id] = (need[f.product_id] || 0) + Number(f.qty || 0); });
+    });
+    return Object.entries(need).filter(([pid, q]) => q > 0 && q > (stockMap[pid] ?? 0) + 1e-9)
+      .map(([pid, q]) => ({ pid: Number(pid), want: q, have: Math.max(0, stockMap[pid] ?? 0) }));
+  })();
+  const stockMsg = overStock.length ? overStock.map((o) => {
+    const p = prod(o.pid);
+    return t('onlyInStock').replace('{n}', qtyWithUnit(p, o.have, qtyText)).replace('{p}', productName(o.pid));
+  }).join(' · ') : '';
+  const stockBlocked = isStaff && overStock.length > 0;
   const overBill = discount > subtotal;
   const missingRate = lines.some((l) => l.rate == null);
   const change = cashGiven !== '' ? round2(Number(cashGiven) - total) : null;
@@ -207,8 +222,12 @@ export default function NewBill({ active, profile }) {
     });
   }
   const setQty = (pid, qty) => setCart((c) => c.map((l) => (l.product_id === pid ? { ...l, qty } : l)));
-  const bump = (pid, d) => setCart((c) => c.map((l) => (l.product_id === pid
-    ? { ...l, qty: String(Math.max(0, Math.round((Number(l.qty || 0) + d) * 1000) / 1000)) } : l)));
+  const bump = (pid, d) => setCart((c) => c.map((l) => {
+    if (l.product_id !== pid) return l;
+    let q = Math.max(0, Math.round((Number(l.qty || 0) + d) * 1000) / 1000);
+    if (isStaff && d > 0) q = Math.min(q, Math.max(Number(l.qty || 0), stockMap[pid] ?? 0)); // staff: + stops at the stock
+    return { ...l, qty: String(q) };
+  }));
   const removeLine = (pid) => setCart((c) => c.filter((l) => l.product_id !== pid));
 
   function dropCreditIfNotAllowed(c) { if (payment === 'UDHAAR' && !(c && c.credit_allowed && c.approved)) setPayment('CASH'); }
@@ -264,6 +283,7 @@ export default function NewBill({ active, profile }) {
     if (needName) { setError(t('nameNeeded')); return; }
     if (overBill) { setError(t('overBill')); return; }
     if (overLimit) { setError(t('overLimit')); return; }
+    if (stockBlocked) { setError(stockMsg); return; }
     setSaving(true);
     const clientRef = `${deviceId()}-${uuid()}`;
     const payload = {
@@ -515,6 +535,7 @@ export default function NewBill({ active, profile }) {
         {isStaff && <div className="muted small">{t('maxDiscount')}: {maxPct}% ({money(staffMax)})</div>}
         {discount > 0 && <input placeholder={t('discountReason')} value={discReason} onChange={(e) => setDiscReason(e.target.value)} />}
         {(overLimit || overBill) && <p className="error">{overBill ? t('overBill') : t('overLimit')}</p>}
+        {overStock.length > 0 && <p className={stockBlocked ? 'error' : 'warn-note'}>{stockMsg}{stockBlocked ? '' : ' — ' + t('adminOverStock')}</p>}
 
         <div className="label pay-label">{t('payment')}</div>
         <div className="pay-modes">
@@ -550,7 +571,7 @@ export default function NewBill({ active, profile }) {
         <div className="row-btns">
           <button className="btn ghost" onClick={resetAll} disabled={saving || cart.length === 0}>{t('clear')}</button>
           <button className="btn" onClick={holdBill} disabled={saving || cart.length === 0}>⏸ {t('hold')}</button>
-          <button className="btn primary big" onClick={save} disabled={saving || cart.length === 0 || overLimit || overBill || needName || missingRate}>
+          <button className="btn primary big" onClick={save} disabled={saving || cart.length === 0 || overLimit || overBill || needName || missingRate || stockBlocked}>
             {saving ? t('saving') : t('saveBill')}
           </button>
         </div>
