@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '@api';
 import { t, errorText } from '../i18n.js';
 import { money, todayIST, timeIST } from '../util.js';
@@ -7,6 +7,9 @@ import Sheet from '../Sheet.jsx';
 import { Skeleton, usePullToRefresh, haptic } from '../feel.jsx';
 import ActivitySheet, { ActivityRow } from './sheets/ActivitySheet.jsx';
 import { IS_ADMIN } from '../appmode.js';
+import { createPortal } from 'react-dom';
+import { elementToFile, sharePicture } from '../share.js';
+import { LOGO } from '../brand.js';
 
 const en = (k) => t(k).split(' / ')[0];
 const hi = (k) => t(k).split(' / ')[1] || '';
@@ -114,6 +117,30 @@ function Customize({ layout, onSave, onClose }) {
 }
 
 // Owner home: how today is going, at one glance
+// The picture that gets shared on WhatsApp ("Share report")
+function ReportCard({ d, date }) {
+  const s = d.sales || {};
+  const nice = new Date(date + 'T12:00:00Z').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  return (
+    <div className="rcard">
+      <div className="rcard-head"><img src={LOGO} alt="" /><div><b>Jalan Flour Mills</b><span>Daily sales report · {nice}</span></div></div>
+      <div className="rcard-total"><span>Total sales</span><b>{money(s.total)}</b><span>{s.bills || 0} bills{Number(s.discount) > 0 ? ` · discount ${money(s.discount)}` : ''}</span></div>
+      <div className="rcard-grid">
+        <div><span>Cash</span><b>{money(s.cash)}</b></div><div><span>UPI</span><b>{money(s.upi)}</b></div>
+        <div><span>Credit</span><b>{money(s.credit)}</b></div><div><span>Received (dues)</span><b>{money(d.received)}</b></div>
+        <div><span>Returns</span><b>{money(d.returns)}</b></div><div><span>Cancelled bills</span><b>{s.cancelled || 0}</b></div>
+      </div>
+      <div className="rcard-close">{d.closing
+        ? <>Day closed · counted {money(d.closing.counted)} · {Number(d.closing.difference) === 0 ? 'cash matched ✓' : Number(d.closing.difference) > 0 ? `over ${money(d.closing.difference)}` : `short ${money(Math.abs(d.closing.difference))}`}</>
+        : 'Day not closed yet'}</div>
+      {(d.top_products || []).length > 0 && (
+        <div className="rcard-top"><b>Top products</b>{d.top_products.slice(0, 5).map((p, i) => <div key={p.name}><span>{i + 1}. {p.name} ×{Number(p.qty)}</span><span>{money(p.amount)}</span></div>)}</div>
+      )}
+      <div className="rcard-foot">Sent from Jalan App</div>
+    </div>
+  );
+}
+
 export { short };
 export default function Home({ active, goTo, profile }) {
   const [date, setDate] = useState(todayIST());
@@ -125,6 +152,20 @@ export default function Home({ active, goTo, profile }) {
   const [layout, setLayout] = useState(() => layoutFrom(profile && profile.prefs));
   const [custom, setCustom] = useState(false);
   const [feedOpen, setFeedOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const cardRef = useRef(null);
+  async function shareReport() {
+    setSharing(true); setError(''); haptic();
+    try {
+      await new Promise((r) => setTimeout(r, 60)); // let the card draw
+      const s0 = d.sales || {};
+      const file = await elementToFile(cardRef.current, `Jalan-report-${date}.png`);
+      const text = `Jalan Flour Mills · ${date}\nSales ${money(s0.total)} · ${s0.bills || 0} bills\nCash ${money(s0.cash)} · UPI ${money(s0.upi)} · Credit ${money(s0.credit)}`
+        + (d.closing ? `\nDay closed · cash ${Number(d.closing.difference) === 0 ? 'matched' : (Number(d.closing.difference) > 0 ? 'over ' : 'short ') + money(Math.abs(d.closing.difference))}` : '');
+      await sharePicture(file, text, 'Daily report ' + date);
+    } catch (e) { setError(errorText(e)); }
+    setSharing(false);
+  }
 
   const load = useCallback(async (dt) => {
     setBusy(true); setError('');
@@ -258,6 +299,7 @@ export default function Home({ active, goTo, profile }) {
           <input type="date" value={date} max={todayIST()} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Choose a date" />
         </label>
         <div className="home-tools">
+          <button className="icon-btn" disabled={sharing} onClick={shareReport} aria-label="Share report"><Icon name="share" size={20} /></button>
           <button className="icon-btn" onClick={() => { haptic(); setCustom(true); }} aria-label="Customize Home"><Icon name="sliders" size={20} /></button>
           <button className="btn small" disabled={busy} onClick={() => { haptic(); load(); }}>{busy ? '…' : '↻'} {t('refresh')}</button>
         </div>
@@ -288,6 +330,7 @@ export default function Home({ active, goTo, profile }) {
 
       {layout.filter((x) => x.on).map((x) => { const C = card[x.id]; const el = C ? C() : null; return el ? <div key={x.id} className="home-card" data-card={x.id}>{el}</div> : null; })}
 
+      {sharing && createPortal(<div className="rcard-stage" aria-hidden="true"><div ref={cardRef}><ReportCard d={d} date={date} /></div></div>, document.body)}
       {custom && <Customize layout={layout} onSave={saveLayout} onClose={() => setCustom(false)} />}
       {feedOpen && <ActivitySheet onClose={() => setFeedOpen(false)} />}
     </div>

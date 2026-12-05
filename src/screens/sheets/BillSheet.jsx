@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import Icon from '../../icons.jsx';
+import { elementToFile, sharePicture } from '../../share.js';
+import { haptic } from '../../feel.jsx';
 import * as api from '@api';
 import Sheet from '../../Sheet.jsx';
 import Receipt from '../Receipt.jsx';
@@ -18,6 +21,16 @@ export default function BillSheet({ id, onClose }) {
   const [b, setB] = useState(null);
   const [prods, setProds] = useState([]);
   const [error, setError] = useState('');
+  const [sharing, setSharing] = useState(false);
+  const pic = useRef(null);
+  async function share() {
+    setSharing(true); setError(''); haptic();
+    try {
+      const file = await elementToFile(pic.current, `Bill-${b.bill_no.replace(/\//g, '-')}.png`);
+      await sharePicture(file, `Jalan Flour Mills · Bill ${b.bill_no} · ${money(b.total)}`, 'Bill ' + b.bill_no);
+    } catch (e) { setError(errorText(e)); }
+    setSharing(false);
+  }
   useEffect(() => {
     (async () => {
       try { const [bill, ps] = await Promise.all([api.getBill(id), products().catch(() => [])]); setProds(ps); setB(bill); }
@@ -35,8 +48,9 @@ export default function BillSheet({ id, onClose }) {
             <span className={'status-pill ' + (b.status === 'CANCELLED' ? 'bad' : 'ok')}>{b.status === 'CANCELLED' ? 'Cancelled' : 'Active'}</span>
             <b>{money(b.total)}</b>
             {b.customer_id && <button className="btn small" onClick={() => openCustomer(b.customer_id)}>Customer page</button>}
+            <button className="btn small primary share-btn" disabled={sharing} onClick={share}><Icon name="share" size={16} /> {sharing ? '…' : 'Share'}</button>
           </div>
-          <Receipt bill={b} items={b.items || []} productName={productName} />
+          <div ref={pic} className="share-pic"><Receipt bill={b} items={b.items || []} productName={productName} /></div>
           {b.status === 'CANCELLED' && b.cancel_reason && <p className="muted">Reason: {b.cancel_reason}</p>}
           {Number(b.discount) > 0 && b.discount_reason && <p className="muted">Discount: {b.discount_reason}</p>}
         </>

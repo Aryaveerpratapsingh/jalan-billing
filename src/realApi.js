@@ -84,6 +84,17 @@ export async function insights(date) { return check(await sb.rpc('insights', { p
 export async function activityFeed(limit, before) { return check(await sb.rpc('activity_feed', { p_limit: limit || 40, p_before: before || null })); }
 export async function customerProfile(id) { return check(await sb.rpc('customer_profile', { p_id: id })); }
 export async function searchAll(q) { return check(await sb.rpc('search_all', { p_q: q })); }
+export async function uploadAvatar(blob) {
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) throw new Error('Log in first');
+  const path = `${user.id}/${Date.now()}.jpg`;
+  const up = await sb.storage.from('avatars').upload(path, blob, { contentType: 'image/jpeg', upsert: false, cacheControl: '31536000' });
+  if (up.error) throw up.error;
+  const url = sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+  check(await sb.rpc('set_my_avatar', { p_url: url }));
+  return url;
+}
+export async function removeAvatar() { check(await sb.rpc('set_my_avatar', { p_url: null })); }
 export async function vapidPublicKey() { return check(await sb.rpc('vapid_public_key')); }
 export async function savePushSubscription(endpoint, p256dh, auth, device) {
   check(await sb.rpc('save_push_subscription', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_device: device }));

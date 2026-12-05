@@ -547,6 +547,12 @@ export async function createBill({ customerId, newCustomer, paymentMode, items, 
   return { ...bill };
 }
 // ---- v7: insights, activity, customer page, search, my choices (demo) ----
+export async function uploadAvatar(blob) {
+  await pause();
+  const url = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); });
+  const u = me(); u.avatar_url = url; profile = accessOf(u); return url;
+}
+export async function removeAvatar() { await pause(); const u = me(); u.avatar_url = null; profile = accessOf(u); }
 export async function vapidPublicKey() { return null; } // demo: no real notifications
 export async function savePushSubscription() { fail('Notifications work in the real app, not in the demo'); }
 export async function deletePushSubscription() {}

@@ -16,6 +16,11 @@ import Icon from './icons.jsx';
 import ProfileSheet from './screens/ProfileSheet.jsx';
 import SearchSheet from './screens/sheets/SearchSheet.jsx';
 import Notifications from './screens/Notifications.jsx';
+import AppLock from './screens/AppLock.jsx';
+import LockScreen from './screens/LockScreen.jsx';
+import { getLock, shouldLock, markHidden } from './applock.js';
+import Avatar from './avatar.jsx';
+import { setReporter, autoReport } from './autoreport.js';
 import { openBill, openCustomer } from './open.js';
 import BillSheet from './screens/sheets/BillSheet.jsx';
 import CustomerSheet from './screens/sheets/CustomerSheet.jsx';
@@ -54,7 +59,10 @@ const TAB_ICON = { homeTab: '🏠', newBill: '🧾', billsTab: '📋', reportsTa
 class ErrorBoundary extends React.Component {
   constructor(props) { super(props); this.state = { failed: false }; }
   static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch(error, info) { logError('Screen crash: ' + (error && error.message), info && info.componentStack); }
+  componentDidCatch(error, info) {
+    logError('Screen crash: ' + (error && error.message), info && info.componentStack);
+    autoReport('Screen crash: ' + (error && error.message), { stack: String((info && info.componentStack) || '').slice(0, 800) });
+  }
   render() {
     if (!this.state.failed) return this.props.children;
     return (
@@ -97,6 +105,20 @@ export default function App() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  useEffect(() => { setReporter(profile); }, [profile]);
+  const [lockOpen, setLockOpen] = useState(false);
+  const [locked, setLocked] = useState(false);
+  // fingerprint lock: lock when the app opens / comes back after the chosen time away
+  useEffect(() => {
+    if (!IS_ADMIN || !profile) return undefined;
+    if (getLock(profile.id) && !sessionStorage.getItem('jalan.unlocked')) setLocked(true);
+    const vis = () => {
+      if (document.visibilityState === 'hidden') markHidden();
+      else if (shouldLock(profile.id)) { sessionStorage.removeItem('jalan.unlocked'); setLocked(true); }
+    };
+    document.addEventListener('visibilitychange', vis);
+    return () => document.removeEventListener('visibilitychange', vis);
+  }, [profile && profile.id]);
   // opened from a notification: /?open=bill:123 (or a message from the background worker)
   useEffect(() => {
     if (!profile) return undefined;
@@ -287,7 +309,7 @@ export default function App() {
             {!online && <span className="pill-offline">Offline</span>}
             <button className="icon-btn appbar-search" onClick={() => { haptic(); setSearchOpen(true); }} aria-label="Search"><Icon name="search" /></button>
             <button className="avatar-btn" onClick={() => setProfileOpen(true)} aria-label="Profile">
-              <span className="who-avatar">{(first || '?').slice(0, 1).toUpperCase()}</span>
+              <Avatar name={first} url={profile.avatar_url} />
             </button>
           </div>
         </header>
@@ -312,12 +334,14 @@ export default function App() {
         {toast && <div className="app-toast no-print">{toast}</div>}
         {profileOpen && (
           <ProfileSheet profile={profile} theme={theme} themeMode={themeMode} onThemeMode={setThemeMode} onToggleTheme={toggleTheme}
-                        onNotifications={() => { setProfileOpen(false); setNotifOpen(true); }} onAccount={() => setAccountOpen(true)} onHelp={() => setHelpOpen(true)}
+                        onNotifications={() => { setProfileOpen(false); setNotifOpen(true); }} onAvatar={(url) => setProfile((p) => ({ ...p, avatar_url: url }))} onAppLock={IS_ADMIN ? () => { setProfileOpen(false); setLockOpen(true); } : null} onAccount={() => setAccountOpen(true)} onHelp={() => setHelpOpen(true)}
                         installEvt={installEvt} onInstall={() => { installEvt.prompt(); setInstallEvt(null); }}
                         onLogout={logout} onClose={() => setProfileOpen(false)} />
         )}
         {searchOpen && <SearchSheet onClose={() => setSearchOpen(false)} />}
         {notifOpen && <Notifications profile={profile} onClose={() => setNotifOpen(false)} />}
+        {lockOpen && <AppLock profile={profile} onClose={() => setLockOpen(false)} />}
+        {locked && <LockScreen profile={profile} onUnlocked={() => { sessionStorage.setItem('jalan.unlocked', '1'); setLocked(false); }} onUsePassword={() => { setLocked(false); logout(); }} />}
         {opened.map((o) => (o.kind === 'bill'
           ? <BillSheet key={o.key} id={o.id} onClose={() => setOpened((st) => st.filter((x) => x.key !== o.key))} />
           : <CustomerSheet key={o.key} id={o.id} onClose={() => setOpened((st) => st.filter((x) => x.key !== o.key))} />))}
