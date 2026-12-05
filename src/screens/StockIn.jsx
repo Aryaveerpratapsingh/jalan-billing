@@ -3,6 +3,17 @@ import * as api from '@api';
 import { t, errorText } from '../i18n.js';
 import { can } from '../perms.js';
 import { qtyText } from '../util.js';
+import { isKg, qtyWithUnit } from '../units.js';
+
+// Quantity box: says "kg" for kilo products (the shop counts everything in kg)
+function QtyBoxes({ product, kg, onKg, placeholder }) {
+  return (
+    <label className="qb">{isKg(product) ? 'Kg' : placeholder}
+      <input inputMode="decimal" placeholder={isKg(product) ? '0 kg' : '0'} value={kg} required aria-label={placeholder}
+             onChange={(e) => onKg(e.target.value.replace(/[^0-9.]/g, ''))} />
+    </label>
+  );
+}
 
 export default function StockIn({ active, profile }) {
   const [stock, setStock] = useState(null);
@@ -31,7 +42,7 @@ export default function StockIn({ active, profile }) {
     try {
       await api.stockIn(Number(productId), Number(qty), note.trim());
       const p = stock.find((s) => s.product_id === Number(productId));
-      const added = `${t('stockAdded')}: ${p ? p.name + ' ' + p.pack_size : ''} +${qty}`;
+      const added = `${t('stockAdded')}: ${p ? p.name + ' ' + p.pack_size : ''} +${qtyWithUnit(p, qty, qtyText)}`;
       await load();               // show the new stock first...
       setMsg(added);              // ...then the confirmation
       setQty(''); setNote('');
@@ -47,7 +58,7 @@ export default function StockIn({ active, profile }) {
       await api.recordDamage(Number(dPid), Number(dQty), dReason.trim());
       const p = stock.find((x) => x.product_id === Number(dPid));
       await load();
-      setDMsg(`${t('damageSaved')}: ${p ? p.name + ' ' + p.pack_size : ''} −${dQty}`);
+      setDMsg(`${t('damageSaved')}: ${p ? p.name + ' ' + p.pack_size : ''} −${qtyWithUnit(p, dQty, qtyText)}`);
       setDQty(''); setDReason('');
     } catch (err) { setDErr(errorText(err)); }
     setBusy(false);
@@ -67,10 +78,8 @@ export default function StockIn({ active, profile }) {
             ))}
           </select>
         </label>
-        <label>
-          {t('quantityReceived')}
-          <input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value.replace(/[^0-9.]/g, ''))} required />
-        </label>
+        <div className="field-label">{t('quantityReceived')}</div>
+        <QtyBoxes product={stock.find((x) => x.product_id === Number(productId))} kg={qty} onKg={setQty} placeholder={t('quantityReceived')} />
         <label>
           {t('note')}
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Tatisilwai" />
@@ -86,10 +95,8 @@ export default function StockIn({ active, profile }) {
           <option value="">{t('selectProduct')}</option>
           {stock.map((x) => <option key={x.product_id} value={x.product_id}>{x.name} {x.pack_size}</option>)}
         </select>
-        <div className="pay-grid">
-          <input inputMode="decimal" placeholder={t('qty')} value={dQty} onChange={(e) => setDQty(e.target.value.replace(/[^0-9.]/g, ''))} />
-          <input placeholder={t('reason')} value={dReason} onChange={(e) => setDReason(e.target.value)} />
-        </div>
+        <QtyBoxes product={stock.find((x) => x.product_id === Number(dPid))} kg={dQty} onKg={setDQty} placeholder={t('qty')} />
+        <input placeholder={t('reason')} value={dReason} onChange={(e) => setDReason(e.target.value)} aria-label={t('reason')} />
         {dErr && <p className="error">{dErr}</p>}
         {dMsg && <div className="success">✔ {dMsg}</div>}
         <button className="btn danger" disabled={busy || !dPid || !(Number(dQty) > 0) || !dReason.trim()}>{t('recordDamage')}</button>
@@ -102,7 +109,7 @@ export default function StockIn({ active, profile }) {
             {stock.map((s) => (
               <tr key={s.product_id}>
                 <td>{s.name} {s.pack_size}</td>
-                <td className={'num' + (Number(s.qty) <= 0 ? ' low' : '')}>{qtyText(s.qty)}</td>
+                <td className={'num' + (Number(s.qty) <= 0 ? ' low' : '')}>{qtyWithUnit(s, s.qty, qtyText)}</td>
               </tr>
             ))}
           </tbody>

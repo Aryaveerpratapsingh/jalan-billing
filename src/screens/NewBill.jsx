@@ -5,6 +5,7 @@ import { can } from '../perms.js';
 import { money, qtyText, printBill, todayIST } from '../util.js';
 import Receipt from './Receipt.jsx';
 import { computeBill, gstMode, pctText } from '../gst.js';
+import { isKg, qtyWithUnit } from '../units.js';
 import { productFamily } from '../brand.js';
 import { activeTypes, typeLabel, typeClass, setTypes } from '../types.js';
 import {
@@ -207,7 +208,7 @@ export default function NewBill({ active, profile }) {
   }
   const setQty = (pid, qty) => setCart((c) => c.map((l) => (l.product_id === pid ? { ...l, qty } : l)));
   const bump = (pid, d) => setCart((c) => c.map((l) => (l.product_id === pid
-    ? { ...l, qty: String(Math.max(0, round2(Number(l.qty || 0) + d))) } : l)));
+    ? { ...l, qty: String(Math.max(0, Math.round((Number(l.qty || 0) + d) * 1000) / 1000)) } : l)));
   const removeLine = (pid) => setCart((c) => c.filter((l) => l.product_id !== pid));
 
   function dropCreditIfNotAllowed(c) { if (payment === 'UDHAAR' && !(c && c.credit_allowed && c.approved)) setPayment('CASH'); }
@@ -439,8 +440,8 @@ export default function NewBill({ active, profile }) {
                             disabled={r == null || (s <= 0 && isStaff)} aria-label={`${p.name} ${p.pack_size}`}>
                       {n > 0 && <span className="pack-badge">×{qtyText(n)}</span>}
                       <span className="pack-size">{p.pack_size}</span>
-                      <span className="pack-rate">{r != null ? money(r) : t('noRate')}</span>
-                      <span className={'pack-stock' + (s <= 0 ? ' low' : '')}>{s <= 0 ? t('outOfStock') : `${t('stock')}: ${qtyText(s)}`}</span>
+                      <span className="pack-rate">{r != null ? money(r) + (isKg(p) ? '/kg' : '') : t('noRate')}</span>
+                      <span className={'pack-stock' + (s <= 0 ? ' low' : '')}>{s <= 0 ? t('outOfStock') : `${t('stock')}: ${qtyWithUnit(p, s, qtyText)}`}</span>
                     </button>
                   );
                 })}
@@ -462,7 +463,7 @@ export default function NewBill({ active, profile }) {
                   <div className="line-name">
                     {productName(l.product_id)}
                     {Number(l.qty) > (stockMap[l.product_id] ?? 0) && <div className="warn-note">{t('moreThanStock').replace('{n}', qtyText(Math.max(0, stockMap[l.product_id] ?? 0)))}</div>}
-                    <div className="muted small">{l.rate != null ? money(l.rate) : t('noRate')} × {qtyText(l.qty || 0)}{mode !== 'OFF' ? ` · GST ${pctText(gstOf(l.product_id))}` : ''}</div>
+                    <div className="muted small">{l.rate != null ? money(l.rate) + (isKg(p) ? '/kg' : '') : t('noRate')} × {qtyWithUnit(p, l.qty || 0, qtyText)}{mode !== 'OFF' ? ` · GST ${pctText(gstOf(l.product_id))}` : ''}</div>
                     {l.free.map((f, i) => (
                       <div key={i} className="free-note">🎁 +{qtyText(f.qty)} {productName(f.product_id)} {t('free')}</div>
                     ))}
@@ -475,8 +476,8 @@ export default function NewBill({ active, profile }) {
                   <div className="line-amt">{money(l.amount)}</div>
                   <button className="btn small ghost danger" onClick={() => removeLine(l.product_id)}>{t('remove')}</button>
                   <div className="quick-qty">
-                    <button className="btn small" onClick={() => bump(l.product_id, 5)}>+5</button>
-                    <button className="btn small" onClick={() => bump(l.product_id, 10)}>+10</button>
+                    <button className="btn small" onClick={() => bump(l.product_id, 5)}>+5{isKg(p) ? ' kg' : ''}</button>
+                    <button className="btn small" onClick={() => bump(l.product_id, 10)}>+10{isKg(p) ? ' kg' : ''}</button>
                     {p && p.pack_per_carton && (
                       <button className="btn small" onClick={() => bump(l.product_id, p.pack_per_carton)}>+1 {t('carton')} ({p.pack_per_carton})</button>
                     )}
