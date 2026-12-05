@@ -43,6 +43,15 @@ export async function getSession() {
   const { data } = await sb.auth.getSession();
   return data.session;
 }
+// The login saved on this phone, read without waiting for the internet (used only to open the app faster;
+// every real data call still goes through Supabase, which renews the login first)
+export function peekSession() {
+  try {
+    const key = IS_POS ? 'jalan-pos-auth' : `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
+    const s = JSON.parse(localStorage.getItem(key) || 'null');
+    return s && s.user && s.user.id && s.refresh_token ? s : null;
+  } catch (e) { return null; }
+}
 export function onAuthChange(cb) {
   const { data } = sb.auth.onAuthStateChange((_e, s) => cb(s));
   return () => data.subscription.unsubscribe();

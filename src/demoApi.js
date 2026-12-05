@@ -169,6 +169,7 @@ function touchable(id) {
 const owners = (exceptId) => db.users.filter((u) => u.role === 'owner' && u.active && u.id !== exceptId).length;
 
 export async function getSession() { return session; }
+export function peekSession() { return null; }
 export function onAuthChange(cb) { listeners.add(cb); return () => listeners.delete(cb); }
 export function isRecovery() { return false; }
 export function onRecovery() { return () => {}; }

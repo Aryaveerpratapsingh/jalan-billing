@@ -1,10 +1,10 @@
 // Share a bill or the daily report as a picture (WhatsApp or anything else on the phone).
-import { toBlob } from 'html-to-image';
 
 // Turns an element on screen into a PNG file
 export async function elementToFile(el, name) {
   const bg = getComputedStyle(document.documentElement).getPropertyValue('--card').trim() || '#ffffff';
   // a picture that can't load is left blank instead of failing the whole share
+  const { toBlob } = await import('html-to-image'); // loaded only when someone shares
   const blob = await toBlob(el, { pixelRatio: 2, backgroundColor: bg, style: { margin: '0' }, imagePlaceholder: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' });
   if (!blob) throw new Error('Could not make the picture');
   return new File([blob], name, { type: 'image/png' });

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import QRCode from 'qrcode';
 import * as api from '@api';
 import { t, errorText, customerLabel } from '../i18n.js';
 import { can } from '../perms.js';
@@ -183,7 +182,7 @@ export default function NewBill({ active, profile }) {
     let live = true;
     if (payment === 'UPI' && upiId && total > 0) {
       const url = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiName || 'Jalan Flour Mills')}&am=${total.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Jalan bill')}`;
-      QRCode.toDataURL(url, { margin: 1, width: 200 }).then((d) => { if (live) setQr(d); }).catch(() => setQr(''));
+      import('qrcode').then((m) => m.default.toDataURL(url, { margin: 1, width: 200 })).then((d) => { if (live) setQr(d); }).catch(() => setQr(''));
     } else setQr('');
     return () => { live = false; };
   }, [payment, upiId, total]);

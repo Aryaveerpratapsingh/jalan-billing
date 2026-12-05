@@ -70,7 +70,7 @@ class ErrorBoundary extends React.Component {
         <h2>{t('crashTitle')}</h2>
         <p className="muted">{t('crashText')}</p>
         <div className="row-btns">
-          <button className="btn primary" onClick={() => window.location.reload()}>{t('reloadApp')}</button>
+          <button className="btn primary" onClick={() => window.location.replace(location.pathname + '?fresh=' + Date.now())}>{t('reloadApp')}</button>
           <button className="btn" onClick={() => { this.setState({ failed: false }); this.props.onHelp(); }}>{t('reportProblem')}</button>
         </div>
       </div>
@@ -186,7 +186,9 @@ export default function App() {
   );
 
   useEffect(() => {
-    api.getSession().then(setSession);
+    const peek = api.peekSession ? api.peekSession() : null;
+    if (peek) setSession((cur) => cur || peek); // open at once with the saved login
+    api.getSession().then((s) => setSession((cur) => (s && cur && cur.user && cur.user.id === s.user.id ? cur : s)));
     const off1 = api.onAuthChange(setSession);
     const off2 = api.onRecovery(() => setRecovery(true));
     return () => { off1(); off2(); };
@@ -195,6 +197,14 @@ export default function App() {
   // What is their role? Works offline too (uses the copy saved at the last login check)
   useEffect(() => {
     if (!session) { setProfile(null); setNoRole(false); setTab(TAB_PERMS[0][0]); return; }
+    // Open straight away with the details saved on this phone; the server check below confirms or corrects them
+    const saved = loadProfileCache(session.user.id);
+    if (saved && saved.active !== false) {
+      const full0 = withPermissions(saved);
+      setNoRole(false); setProfile((cur) => cur || full0);
+      const first0 = TAB_PERMS.find(([, keys]) => canAny(full0, keys));
+      if (first0) setTab((cur) => (TAB_PERMS.some(([k, keys]) => k === cur && canAny(full0, keys)) ? cur : first0[0]));
+    }
     api.getMyProfile(session.user.id)
       .then((p) => {
         if (p && p.wrong_app && !IS_POS) { setNoRole('posOnly'); setProfile(null); }
@@ -203,6 +213,7 @@ export default function App() {
         else {
           const full = withPermissions(p);
           saveProfile(session.user.id, full); setNoRole(false); setProfile(full);
+          if (saved) return; // already showing; no welcome animation again
           const first = TAB_PERMS.find(([, keys]) => canAny(full, keys));
           if (first) setTab((cur) => (TAB_PERMS.some(([k, keys]) => k === cur && canAny(full, keys)) ? cur : first[0]));
           setHello(true); setTimeout(() => setHello(false), 2600);
@@ -259,7 +270,7 @@ export default function App() {
   );
 
   const updateBar = updateReady && (
-    <button className="update-bar no-print" onClick={() => window.location.reload()}>
+    <button className="update-bar no-print" onClick={() => window.location.replace(location.pathname + '?fresh=' + Date.now())}>
       ✨ {t('updateReady')}
     </button>
   );
