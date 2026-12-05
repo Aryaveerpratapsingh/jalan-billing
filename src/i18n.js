@@ -339,7 +339,7 @@ const T = {
   outOfStockAdmin: ['{p} shows 0 stock — billed anyway. Enter its stock later so the count stays right.', '{p} का स्टॉक 0 है — फिर भी बिल किया। बाद में स्टॉक डालें।'],
   moreThanStock: ['More than stock (only {n} left)', 'स्टॉक से ज़्यादा (केवल {n} बचा)'],
   onlyInStock: ['Only {n} of {p} in stock', '{p} का केवल {n} स्टॉक में है'],
-  adminOverStock: ['you can still save as Admin; enter the stock later', 'एडमिन होने से सेव कर सकते हैं; स्टॉक बाद में डालें'],
+  adminOverStock: ['bill will still save — stock will go minus; enter the stock later', 'बिल फिर भी सेव होगा — स्टॉक माइनस होगा; स्टॉक बाद में डालें'],
   monthlyTarget: ['Monthly sales target (₹, 0 = none)', 'मासिक बिक्री लक्ष्य (₹, 0 = कोई नहीं)'],
   upiId: ['Shop UPI ID (for QR)', 'दुकान की UPI ID (QR के लिए)'],
   upiName: ['Name shown on UPI', 'UPI पर दिखने वाला नाम'],

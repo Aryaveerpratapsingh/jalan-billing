@@ -187,7 +187,7 @@ export default function NewBill({ active, profile }) {
     const p = prod(o.pid);
     return t('onlyInStock').replace('{n}', qtyWithUnit(p, o.have, qtyText)).replace('{p}', productName(o.pid));
   }).join(' · ') : '';
-  const stockBlocked = isStaff && overStock.length > 0;
+  const stockBlocked = false; // billing is never blocked by stock (Titu, 5 Dec): stock goes negative
   const overBill = discount > subtotal;
   const missingRate = lines.some((l) => l.rate == null);
   const change = cashGiven !== '' ? round2(Number(cashGiven) - total) : null;
@@ -210,10 +210,9 @@ export default function NewBill({ active, profile }) {
   function addProduct(pid, n = 1) {
     setError('');
     if (rateOf(pid) == null) { setError(errorText(new Error('No rate set for product'))); return; }
-    // out of stock: worked out from stock, no switch to remember. Staff can't bill it; an Admin can, with a warning.
+    // out of stock: never blocks billing (Titu, 5 Dec) - stock just goes negative; a warning only.
     if ((stockMap[pid] ?? 0) <= 0) {
       const p = prod(pid); const nm = p ? `${p.name} ${p.pack_size}` : '';
-      if (isStaff) { setError(t('outOfStockStaff').replace('{p}', nm)); return; }
       setNote(t('outOfStockAdmin').replace('{p}', nm));
     }
     setCart((c) => {
@@ -226,7 +225,6 @@ export default function NewBill({ active, profile }) {
   const bump = (pid, d) => setCart((c) => c.map((l) => {
     if (l.product_id !== pid) return l;
     let q = Math.max(0, Math.round((Number(l.qty || 0) + d) * 1000) / 1000);
-    if (isStaff && d > 0) q = Math.min(q, Math.max(Number(l.qty || 0), stockMap[pid] ?? 0)); // staff: + stops at the stock
     return { ...l, qty: String(q) };
   }));
   const removeLine = (pid) => setCart((c) => c.filter((l) => l.product_id !== pid));
@@ -241,7 +239,6 @@ export default function NewBill({ active, profile }) {
     if (!qtyPick) return;
     const n = round2(Number(qtyPick.val || 0));
     if (!(n > 0)) return;
-    if (isStaff && cartQty(qtyPick.pid) + n > (stockMap[qtyPick.pid] ?? 0) + 1e-9) return; // staff can't bill more than the stock
     addProduct(qtyPick.pid, n);
     setQtyPick(null);
   }
@@ -484,7 +481,7 @@ export default function NewBill({ active, profile }) {
                   const n = cartQty(p.id);
                   return (
                     <button key={p.id} className={'pack' + (n > 0 ? ' in' : '') + (s <= 0 ? ' oos' : '')} onClick={() => openQty(p.id)}
-                            disabled={r == null || (s <= 0 && isStaff)} aria-label={`${p.name} ${p.pack_size}`}>
+                            disabled={r == null} aria-label={`${p.name} ${p.pack_size}`}>
                       {n > 0 && <span className="pack-badge">×{qtyText(n)}</span>}
                       <span className="pack-size">{p.pack_size}</span>
                       <span className="pack-rate">{r != null ? money(r) + (isKg(p) ? '/kg' : '') : t('noRate')}</span>
@@ -559,7 +556,7 @@ export default function NewBill({ active, profile }) {
                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmQty(); } if (e.key === 'Escape') setQtyPick(null); }} />
                 <span className="qty-amt">= {money(round2(n * r))}</span>
               </div>
-              {have + n > st && <div className={isStaff ? 'error' : 'warn-note'}>{t('moreThanStock').replace('{n}', qtyWithUnit(p, Math.max(0, st), qtyText))}</div>}
+              {have + n > st && <div className="warn-note">{t('moreThanStock').replace('{n}', qtyWithUnit(p, Math.max(0, st), qtyText))}</div>}
               <div className="qty-quick">
                 {quick.map((q) => (
                   <button key={q} className={'btn small' + (n === q ? ' on' : '')} onClick={() => setQtyPick({ ...qtyPick, val: String(q), fresh: true })}>{q}{isKg(p) ? ' kg' : ''}</button>
@@ -575,7 +572,7 @@ export default function NewBill({ active, profile }) {
               </div>
               <div className="qty-actions">
                 <button className="btn ghost" onClick={() => setQtyPick(null)}>{t('cancel')}</button>
-                <button className="btn primary big qty-add" disabled={!(n > 0) || (isStaff && have + n > st + 1e-9)} onClick={confirmQty}>{t('addToBill')}</button>
+                <button className="btn primary big qty-add" disabled={!(n > 0)} onClick={confirmQty}>{t('addToBill')}</button>
               </div>
             </div>
           </div>

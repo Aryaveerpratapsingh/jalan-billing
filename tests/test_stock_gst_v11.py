@@ -47,9 +47,11 @@ async def main():
         await pg.locator('button:visible', has_text=re.compile('Clear|New Bill|Reset')).first.click() if await pg.locator('button:visible', has_text=re.compile('^Clear')).count() else None
         await logout()
 
-        # counter staff blocked
+        # counter staff can still bill a 0-stock product (stock goes minus), with a warning
         await login('counter'); await tab('New bill')
-        check('Counter staff: out-of-stock product cannot be tapped', await pg.locator('.pack[aria-label="Zero Atta 1 kg"]').is_disabled())
+        await pg.locator('.pack[aria-label="Zero Atta 1 kg"]').click(); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(300)
+        body = await pg.locator('body').inner_text()
+        check('Counter staff: out-of-stock product can be billed, with a warning', await pg.locator('.line', has_text='Zero Atta').count() == 1 and 'billed anyway' in body, body[-300:])
         await logout()
 
         # stock in -> available again by itself
