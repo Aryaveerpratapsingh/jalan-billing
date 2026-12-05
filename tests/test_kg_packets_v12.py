@@ -35,7 +35,7 @@ async def main():
         dk = pg.locator('.pack[aria-label="Dhokla Besan 200 g"]')
         dt = await dk.inner_text()
         check('Product shows ₹163.00/kg and stock 10 kg', '₹163.00/kg' in dt and '10 kg' in dt, dt)
-        await dk.click(); await pg.wait_for_timeout(300)
+        await dk.click(); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(300)
         line = pg.locator('.line', has_text='Dhokla Besan')
         lt = await line.inner_text()
         check('One tap = 1 kg = ₹163 (5 × 200 g at the 1 kg rate)', await line.locator('.qty').input_value() == '1' and '₹163.00' in lt and '1 kg' in lt, lt)

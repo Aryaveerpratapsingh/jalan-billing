@@ -16,7 +16,7 @@ async def main():
         await pg.goto(URL); await login('counter')
         await pg.locator('.tab', has_text='New').first.click(); await pg.wait_for_timeout(400)
         name = 'Lal Ghora Special Sattu 500 g'   # demo stock: 8
-        await pg.locator(f'.pack[aria-label="{name}"]').click(); await pg.wait_for_timeout(200)
+        await pg.locator(f'.pack[aria-label="{name}"]').click(); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(200)
         line = pg.locator('.line', has_text='Lal Ghora Special Sattu')
         for _ in range(12): await line.locator('[aria-label="plus"]').click()
         check('Staff: + stops at the stock (8)', await line.locator('.qty').input_value() == '8', await line.locator('.qty').input_value())
@@ -29,7 +29,7 @@ async def main():
         await pg.locator('button:visible', has_text='Log out').first.click(); await pg.wait_for_timeout(600)
         await login('titu')
         await pg.locator('.tab', has_text='New').first.click(); await pg.wait_for_timeout(400)
-        await pg.locator(f'.pack[aria-label="{name}"]').click(); await pg.wait_for_timeout(200)
+        await pg.locator(f'.pack[aria-label="{name}"]').click(); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(200)
         line = pg.locator('.line', has_text='Lal Ghora Special Sattu')
         await line.locator('.qty').fill('11'); await pg.wait_for_timeout(300)
         save = pg.locator('button:visible', has_text='Save Bill').first

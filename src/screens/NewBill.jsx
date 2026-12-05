@@ -562,7 +562,7 @@ export default function NewBill({ active, profile }) {
               {have + n > st && <div className={isStaff ? 'error' : 'warn-note'}>{t('moreThanStock').replace('{n}', qtyWithUnit(p, Math.max(0, st), qtyText))}</div>}
               <div className="qty-quick">
                 {quick.map((q) => (
-                  <button key={q} className={'btn small' + (n === q ? ' on' : '')} onClick={() => setQtyPick({ ...qtyPick, val: String(q), fresh: true })}>{q}</button>
+                  <button key={q} className={'btn small' + (n === q ? ' on' : '')} onClick={() => setQtyPick({ ...qtyPick, val: String(q), fresh: true })}>{q}{isKg(p) ? ' kg' : ''}</button>
                 ))}
                 {p && p.pack_per_carton && (
                   <button className="btn small" onClick={() => setQtyPick({ ...qtyPick, val: String(p.pack_per_carton), fresh: true })}>1 {t('carton')} ({p.pack_per_carton})</button>
