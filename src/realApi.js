@@ -110,6 +110,7 @@ export async function savePushSubscription(endpoint, p256dh, auth, device) {
 }
 export async function deletePushSubscription(endpoint) { check(await sb.rpc('delete_push_subscription', { p_endpoint: endpoint })); }
 export async function testPush() { check(await sb.rpc('notify_me_test')); }
+export async function staffCheckin() { return check(await sb.rpc('staff_checkin')); }
 export async function updateMyPrefs(prefs) { return check(await sb.rpc('update_my_prefs', { p_prefs: prefs })); }
 export async function getBill(id) {
   const row = check(await sb.from('bills')

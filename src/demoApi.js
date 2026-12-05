@@ -558,6 +558,7 @@ export async function vapidPublicKey() { return null; } // demo: no real notific
 export async function savePushSubscription() { fail('Notifications work in the real app, not in the demo'); }
 export async function deletePushSubscription() {}
 export async function testPush() { fail('Notifications work in the real app, not in the demo'); }
+export async function staffCheckin() { window.__jfmCheckins = (window.__jfmCheckins || 0) + 1; return true; } // demo: counts calls, sends nothing
 export async function updateMyPrefs(prefs) {
   await pause();
   if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs)) fail('Bad preferences');

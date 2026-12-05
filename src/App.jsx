@@ -106,6 +106,22 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   useEffect(() => { setReporter(profile); }, [profile]);
+  // cashier opened the app: tell the server once a day -> "Galla chalu ho gaya!" ping to the owners (server skips repeats)
+  useEffect(() => {
+    if (!profile || can(profile, 'alerts')) return undefined;
+    const today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10); // India date
+    const key = 'jalan.checkin.' + profile.id;
+    const go = () => {
+      if (document.visibilityState === 'hidden' || !navigator.onLine) return;
+      let done = null; try { done = localStorage.getItem(key); } catch (e) { /* private mode */ }
+      if (done === today()) return;
+      const d = today();
+      api.staffCheckin().then(() => { try { localStorage.setItem(key, d); } catch (e) { /* ignore */ } }).catch(() => {});
+    };
+    go();
+    document.addEventListener('visibilitychange', go); window.addEventListener('online', go);
+    return () => { document.removeEventListener('visibilitychange', go); window.removeEventListener('online', go); };
+  }, [profile && profile.id]);
   const [lockOpen, setLockOpen] = useState(false);
   const [locked, setLocked] = useState(false);
   // fingerprint lock: lock when the app opens / comes back after the chosen time away

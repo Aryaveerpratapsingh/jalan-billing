@@ -2,6 +2,7 @@
 import * as api from '@api';
 
 export const KINDS = [
+  ['checkin', 'Cashier signed in', 'A desi good-morning ping when a cashier opens the billing app for the day'],
   ['summary', 'Day close summary', 'Sales, bills and cash check when the day is closed'],
   ['cash', 'Cash short', 'When counted cash is less than expected'],
   ['cancel', 'Bill cancelled', 'Who cancelled which bill, and why'],

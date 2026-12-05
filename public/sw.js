@@ -1,6 +1,6 @@
 // Keeps both apps (Admin at / and POS at /pos/) on the device so they open even without internet.
 // Bills are kept separately by the app (see offline.js); this file only stores the app's own files.
-const CACHE = 'jalan-app-v20';
+const CACHE = 'jalan-app-v21';
 const pageFor = (path) => (path === '/pos' || path.startsWith('/pos/') ? '/pos/index.html' : '/index.html');
 // On install, also save this version's app files (named in index.html) so the first open after an update is instant
 self.addEventListener('install', (e) => {
