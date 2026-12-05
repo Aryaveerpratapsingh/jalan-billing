@@ -38,7 +38,7 @@ async def main():
         await tab('New bill')
         pack = pg.locator('.pack[aria-label="Zero Atta 1 kg"]')
         check('Billing shows Out of stock on the product', 'Out of stock' in await pack.inner_text())
-        await pack.click(); await pg.wait_for_timeout(300)
+        await pack.click(); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(300)
         body = await pg.locator('body').inner_text()
         check('Admin can still add it, with a warning', 'billed anyway' in body and await pg.locator('.line').count() == 1, body[-400:])
         check('Line warns it is more than stock', 'More than stock' in await pg.locator('.line').first.inner_text())

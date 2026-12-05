@@ -64,7 +64,7 @@ async def main():
         await pg.locator('.panel .row-btns button', has_text='New Bill').click()
 
         # hold + resume
-        await pg.locator('.pack[aria-label="Sooji 500 g"]').click()
+        await pg.locator('.pack[aria-label="Sooji 500 g"]').click(); await pg.keyboard.press('Enter')
         await btn('Hold').click()
         check('hold clears the bill and shows a held chip', await pg.locator('.line').count() == 0 and await pg.locator('.held-chip').count() == 1)
         await pg.locator('.held-chip button', has_text='▶').click()
@@ -75,8 +75,8 @@ async def main():
         await btn('Help / सहायता').click()
         await pg.get_by_label('Demo: switch internet off / डेमो: इंटरनेट बंद करें').check()
         await btn('Close / बंद करें').click()
-        await pg.locator('.pack[aria-label="Maida 500 g"]').click()
-        await pg.locator('.pack[aria-label="Maida 500 g"]').click()
+        await pg.locator('.pack[aria-label="Maida 500 g"]').click(); await pg.keyboard.press('Enter')
+        await pg.locator('.pack[aria-label="Maida 500 g"]').click(); await pg.keyboard.press('Enter')
         await pg.locator('.cash-row input').fill('100')
         change = await pg.locator('.change').inner_text()
         check('cash received 100 on 56 + 5% GST = 59 -> give back 41', '41.00' in change, change)
@@ -191,7 +191,7 @@ async def main():
 
         # draft survives a reload
         await tab('New Bill / नया बिल')
-        await pg.locator('.pack[aria-label="Sooji 500 g"]').click()
+        await pg.locator('.pack[aria-label="Sooji 500 g"]').click(); await pg.keyboard.press('Enter')
         await pg.wait_for_timeout(300)
         await pg.reload()
         await pg.get_by_role('button', name='Counter Staff / काउंटर स्टाफ').click()

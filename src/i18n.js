@@ -203,6 +203,8 @@ const T = {
   usuallyBuys: ['Usually buys', 'अक्सर खरीदते हैं'],
   repeatLast: ['Repeat last bill', 'पिछला बिल दोहराएँ'],
   carton: ['carton', 'कार्टन'],
+  addToBill: ['Add to bill', 'बिल में जोड़ें'],
+  alreadyOnBill: ['Already on bill', 'बिल में पहले से'],
   free: ['FREE', 'मुफ़्त'],
   cashReceived: ['Cash received', 'मिला नकद'],
   giveBack: ['Give back', 'वापस करें'],

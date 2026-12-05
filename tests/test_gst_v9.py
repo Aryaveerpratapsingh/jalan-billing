@@ -16,7 +16,7 @@ async def main():
         await pg.locator('.auth-btn', has_text='Log in').click(); await pg.wait_for_timeout(900)
         # new bill: walk-in, 3 x Besan 1 kg
         await pg.locator('.tab', has_text='New').first.click(); await pg.wait_for_timeout(500)
-        await pg.locator('.pack[aria-label="Chana Besan 1 kg"]').click(); await pg.wait_for_timeout(200)
+        await pg.locator('.pack[aria-label="Chana Besan 1 kg"]').click(); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(200)
         await pg.locator('.line .qty').first.fill('3'); await pg.wait_for_timeout(300)
         pay = await pg.locator('.paybar').inner_text()
         check('Line shows GST %', 'GST 5%' in await pg.locator('.line').first.inner_text())

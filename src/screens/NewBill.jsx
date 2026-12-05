@@ -31,6 +31,7 @@ export default function NewBill({ active, profile }) {
 
   const [fam, setFam] = useState('all');
   const [prodSearch, setProdSearch] = useState('');
+  const [qtyPick, setQtyPick] = useState(null);       // quantity pop-up: { pid, val, fresh }
   const [cart, setCart] = useState([]);               // [{ product_id, qty }]
   const [payment, setPayment] = useState('CASH');
   const [discInput, setDiscInput] = useState('');
@@ -230,6 +231,31 @@ export default function NewBill({ active, profile }) {
   }));
   const removeLine = (pid) => setCart((c) => c.filter((l) => l.product_id !== pid));
 
+  // Tapping a product asks how many to add (default 1). A barcode scan still adds 1 straight away.
+  function openQty(pid) {
+    setError('');
+    if (rateOf(pid) == null) { setError(errorText(new Error('No rate set for product'))); return; }
+    setQtyPick({ pid, val: '1', fresh: true });
+  }
+  function confirmQty() {
+    if (!qtyPick) return;
+    const n = round2(Number(qtyPick.val || 0));
+    if (!(n > 0)) return;
+    if (isStaff && cartQty(qtyPick.pid) + n > (stockMap[qtyPick.pid] ?? 0) + 1e-9) return; // staff can't bill more than the stock
+    addProduct(qtyPick.pid, n);
+    setQtyPick(null);
+  }
+  function keypad(k) {
+    setQtyPick((q) => {
+      if (!q) return q;
+      let v = q.fresh ? '' : q.val;
+      if (k === 'back') v = v.slice(0, -1);
+      else if (k === '.') { if (!v.includes('.')) v = (v || '0') + '.'; }
+      else if (v.replace('.', '').length < 6) v = (v === '0' ? '' : v) + k;
+      return { ...q, val: v, fresh: false };
+    });
+  }
+
   function dropCreditIfNotAllowed(c) { if (payment === 'UDHAAR' && !(c && c.credit_allowed && c.approved)) setPayment('CASH'); }
   function changeType(v) { setSelType(v); setPicked(null); dropCreditIfNotAllowed(null); }
   function pick(c) { setPicked(c); setQuery(c.name); setSelType(c.customer_type); dropCreditIfNotAllowed(c); }
@@ -348,7 +374,8 @@ export default function NewBill({ active, profile }) {
     const code = prodSearch.trim();
     const byCode = cat.products.find((p) => p.barcode && p.barcode === code);
     const target = byCode || (shown.length === 1 ? shown[0] : null);
-    if (target) { addProduct(target.id); setProdSearch(''); }
+    if (byCode) { addProduct(byCode.id); setProdSearch(''); }
+    else if (target) { openQty(target.id); setProdSearch(''); }
   }
 
   const types = activeTypes();
@@ -456,7 +483,7 @@ export default function NewBill({ active, profile }) {
                   const s = stockMap[p.id] ?? 0;
                   const n = cartQty(p.id);
                   return (
-                    <button key={p.id} className={'pack' + (n > 0 ? ' in' : '') + (s <= 0 ? ' oos' : '')} onClick={() => addProduct(p.id)}
+                    <button key={p.id} className={'pack' + (n > 0 ? ' in' : '') + (s <= 0 ? ' oos' : '')} onClick={() => openQty(p.id)}
                             disabled={r == null || (s <= 0 && isStaff)} aria-label={`${p.name} ${p.pack_size}`}>
                       {n > 0 && <span className="pack-badge">×{qtyText(n)}</span>}
                       <span className="pack-size">{p.pack_size}</span>
@@ -508,6 +535,52 @@ export default function NewBill({ active, profile }) {
           </div>
         )}
       </section>
+
+      {/* Quantity pop-up: opens when a product is tapped */}
+      {qtyPick && (() => {
+        const p = prod(qtyPick.pid);
+        const r = rateOf(qtyPick.pid) || 0;
+        const have = cartQty(qtyPick.pid);
+        const n = Number(qtyPick.val || 0);
+        const st = stockMap[qtyPick.pid] ?? 0;
+        const quick = [1, 2, 5, 10, 25, 50];
+        return (
+          <div className="modal-back qty-back no-print" onClick={() => setQtyPick(null)}>
+            <div className="modal qty-modal" role="dialog" aria-label={t('qty')} onClick={(e) => e.stopPropagation()}>
+              <div className="qty-title">
+                <b>{p ? `${p.name} ${p.pack_size}` : ''}</b>
+                <span className="muted">{money(r)}{isKg(p) ? ' /kg' : ''} · {t('stock')}: {qtyWithUnit(p, st, qtyText)}</span>
+              </div>
+              {have > 0 && <div className="muted small">{t('alreadyOnBill')}: {qtyWithUnit(p, have, qtyText)} → {qtyWithUnit(p, round2(have + n), qtyText)}</div>}
+              <div className="qty-entry">
+                <input className="qty-big" inputMode="decimal" autoFocus value={qtyPick.val} aria-label={t('qty')}
+                       onFocus={(e) => e.target.select()}
+                       onChange={(e) => setQtyPick({ ...qtyPick, val: e.target.value.replace(/[^0-9.]/g, ''), fresh: false })}
+                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmQty(); } if (e.key === 'Escape') setQtyPick(null); }} />
+                <span className="qty-amt">= {money(round2(n * r))}</span>
+              </div>
+              {have + n > st && <div className={isStaff ? 'error' : 'warn-note'}>{t('moreThanStock').replace('{n}', qtyWithUnit(p, Math.max(0, st), qtyText))}</div>}
+              <div className="qty-quick">
+                {quick.map((q) => (
+                  <button key={q} className={'btn small' + (n === q ? ' on' : '')} onClick={() => setQtyPick({ ...qtyPick, val: String(q), fresh: true })}>{q}</button>
+                ))}
+                {p && p.pack_per_carton && (
+                  <button className="btn small" onClick={() => setQtyPick({ ...qtyPick, val: String(p.pack_per_carton), fresh: true })}>1 {t('carton')} ({p.pack_per_carton})</button>
+                )}
+              </div>
+              <div className="keypad">
+                {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'].map((k) => (
+                  <button key={k} className="btn key" onClick={() => keypad(k)} aria-label={k === 'back' ? 'delete' : k}>{k === 'back' ? '⌫' : k}</button>
+                ))}
+              </div>
+              <div className="qty-actions">
+                <button className="btn ghost" onClick={() => setQtyPick(null)}>{t('cancel')}</button>
+                <button className="btn primary big qty-add" disabled={!(n > 0) || (isStaff && have + n > st + 1e-9)} onClick={confirmQty}>{t('addToBill')}</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 4. Discount + payment + total + save */}
       <section className="panel paybar">

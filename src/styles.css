@@ -1024,3 +1024,17 @@ tr.tap { cursor: pointer; } .linkish { color: var(--accent); font-weight: 700; }
 .qb input { font-size: 18px; font-weight: 800; }
 .qb-eq { font-size: 20px; font-weight: 800; padding-bottom: 10px; color: var(--muted); }
 .field-label { font-weight: 700; font-size: 14px; margin-top: 8px; }
+
+/* Quantity pop-up when a product is tapped (9.5) */
+.qty-back { align-items: center; z-index: 60; }
+.qty-modal { max-width: 420px; display: flex; flex-direction: column; gap: 10px; }
+.qty-title { display: flex; flex-direction: column; gap: 2px; font-size: 1.1rem; }
+.qty-entry { display: flex; align-items: center; gap: 12px; }
+.qty-big { width: 9ch; font-size: 2rem; font-weight: 700; text-align: center; padding: 8px; border-radius: 12px; border: 2px solid var(--navy); background: var(--card); color: var(--ink); }
+.qty-amt { font-size: 1.25rem; font-weight: 600; }
+.qty-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.qty-quick .btn.on { outline: 2px solid var(--navy); }
+.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.keypad .key { font-size: 1.4rem; font-weight: 600; padding: 14px 0; min-height: 54px; }
+.qty-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.qty-actions .qty-add { flex: 1; }
