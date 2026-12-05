@@ -547,6 +547,10 @@ export async function createBill({ customerId, newCustomer, paymentMode, items, 
   return { ...bill };
 }
 // ---- v7: insights, activity, customer page, search, my choices (demo) ----
+export async function vapidPublicKey() { return null; } // demo: no real notifications
+export async function savePushSubscription() { fail('Notifications work in the real app, not in the demo'); }
+export async function deletePushSubscription() {}
+export async function testPush() { fail('Notifications work in the real app, not in the demo'); }
 export async function updateMyPrefs(prefs) {
   await pause();
   if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs)) fail('Bad preferences');

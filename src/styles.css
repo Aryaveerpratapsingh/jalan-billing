@@ -975,3 +975,10 @@ tr.tap { cursor: pointer; } .linkish { color: var(--accent); font-weight: 700; }
 .cdialog-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
 .cdialog-btns .btn { padding: 12px; font-size: 15.5px; }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+/* v12: notifications */
+.notif-hero { align-items: center; text-align: center; }
+.notif-ico { width: 64px; height: 64px; border-radius: 20px; display: flex; align-items: center; justify-content: center; background: var(--line); color: var(--muted); }
+.notif-ico.on { background: var(--accent); color: #fff; }
+.notif-hero .btn.big { display: inline-flex; gap: 8px; align-items: center; justify-content: center; width: 100%; }
+.notif-hero .row-btns { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.notif-row { padding: 8px 0; border-top: 1px solid var(--line); }

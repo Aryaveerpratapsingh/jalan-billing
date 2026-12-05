@@ -17,7 +17,7 @@ function Row({ icon, label, sub, onClick, right, danger }) {
 }
 
 // Tap your picture (top right) → this sheet
-export default function ProfileSheet({ profile, theme, themeMode, onThemeMode, onToggleTheme, onAccount, onHelp, installEvt, onInstall, onLogout, onClose }) {
+export default function ProfileSheet({ profile, theme, themeMode, onThemeMode, onToggleTheme, onAccount, onNotifications, onHelp, installEvt, onInstall, onLogout, onClose }) {
   const [confirm, setConfirm] = useState(false);
   const initial = (profile.full_name || '?').trim().slice(0, 1).toUpperCase();
   return (
@@ -31,6 +31,7 @@ export default function ProfileSheet({ profile, theme, themeMode, onThemeMode, o
         </div>
         <div className="menu-group">
           <Row icon="user" label={t('myAccount')} sub="Name, phone, password" onClick={onAccount} />
+          {onNotifications && <Row icon="bell" label="Notifications" sub="Shop alerts on this phone" onClick={onNotifications} />}
           <div className="menu-row static">
             <span className="menu-ico"><Icon name="moon" /></span>
             <span className="menu-text"><span>Appearance</span><span className="menu-sub">System follows your phone's setting</span></span>

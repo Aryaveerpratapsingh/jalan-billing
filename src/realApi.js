@@ -84,6 +84,12 @@ export async function insights(date) { return check(await sb.rpc('insights', { p
 export async function activityFeed(limit, before) { return check(await sb.rpc('activity_feed', { p_limit: limit || 40, p_before: before || null })); }
 export async function customerProfile(id) { return check(await sb.rpc('customer_profile', { p_id: id })); }
 export async function searchAll(q) { return check(await sb.rpc('search_all', { p_q: q })); }
+export async function vapidPublicKey() { return check(await sb.rpc('vapid_public_key')); }
+export async function savePushSubscription(endpoint, p256dh, auth, device) {
+  check(await sb.rpc('save_push_subscription', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_device: device }));
+}
+export async function deletePushSubscription(endpoint) { check(await sb.rpc('delete_push_subscription', { p_endpoint: endpoint })); }
+export async function testPush() { check(await sb.rpc('notify_me_test')); }
 export async function updateMyPrefs(prefs) { return check(await sb.rpc('update_my_prefs', { p_prefs: prefs })); }
 export async function getBill(id) {
   const row = check(await sb.from('bills')

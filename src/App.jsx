@@ -15,6 +15,8 @@ import { IS_POS, IS_ALL, IS_ADMIN } from './appmode.js';
 import Icon from './icons.jsx';
 import ProfileSheet from './screens/ProfileSheet.jsx';
 import SearchSheet from './screens/sheets/SearchSheet.jsx';
+import Notifications from './screens/Notifications.jsx';
+import { openBill, openCustomer } from './open.js';
 import BillSheet from './screens/sheets/BillSheet.jsx';
 import CustomerSheet from './screens/sheets/CustomerSheet.jsx';
 import { haptic } from './feel.jsx';
@@ -94,6 +96,23 @@ export default function App() {
   const [updateReady, setUpdateReady] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  // opened from a notification: /?open=bill:123 (or a message from the background worker)
+  useEffect(() => {
+    if (!profile) return undefined;
+    const go = (u) => {
+      try {
+        const v = new URL(u, location.origin).searchParams.get('open') || '';
+        const [kind, id] = v.split(':');
+        if (kind === 'bill' && Number(id)) openBill(Number(id));
+        if (kind === 'customer' && Number(id)) openCustomer(Number(id));
+      } catch (e) { /* ignore */ }
+    };
+    if (location.search.includes('open=')) { go(location.href); history.replaceState(history.state, '', location.pathname); }
+    const onMsg = (e) => { if (e.data && e.data.type === 'open') go(e.data.url); };
+    if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', onMsg);
+    return () => { if (navigator.serviceWorker) navigator.serviceWorker.removeEventListener('message', onMsg); };
+  }, [!!profile]);
   const [opened, setOpened] = useState([]); // stack of { kind, id } sheets (bill / customer)
   useEffect(() => {
     const on = (e) => { haptic(); setOpened((st) => [...st, { ...e.detail, key: Date.now() + Math.random() }]); };
@@ -293,11 +312,12 @@ export default function App() {
         {toast && <div className="app-toast no-print">{toast}</div>}
         {profileOpen && (
           <ProfileSheet profile={profile} theme={theme} themeMode={themeMode} onThemeMode={setThemeMode} onToggleTheme={toggleTheme}
-                        onAccount={() => setAccountOpen(true)} onHelp={() => setHelpOpen(true)}
+                        onNotifications={() => { setProfileOpen(false); setNotifOpen(true); }} onAccount={() => setAccountOpen(true)} onHelp={() => setHelpOpen(true)}
                         installEvt={installEvt} onInstall={() => { installEvt.prompt(); setInstallEvt(null); }}
                         onLogout={logout} onClose={() => setProfileOpen(false)} />
         )}
         {searchOpen && <SearchSheet onClose={() => setSearchOpen(false)} />}
+        {notifOpen && <Notifications profile={profile} onClose={() => setNotifOpen(false)} />}
         {opened.map((o) => (o.kind === 'bill'
           ? <BillSheet key={o.key} id={o.id} onClose={() => setOpened((st) => st.filter((x) => x.key !== o.key))} />
           : <CustomerSheet key={o.key} id={o.id} onClose={() => setOpened((st) => st.filter((x) => x.key !== o.key))} />))}
