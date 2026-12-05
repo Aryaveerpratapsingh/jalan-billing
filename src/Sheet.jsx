@@ -71,3 +71,21 @@ export function FullPage({ title, onClose, onSave, saveLabel, saveDisabled, chil
     document.body,
   );
 }
+
+// A yes/no question that pops up in the middle of the screen (always visible, whatever was scrolled).
+export function ConfirmDialog({ title, text, yesLabel, noLabel, danger, busy, onYes, onNo }) {
+  useEffect(() => pushBack(onNo), []);
+  return createPortal(
+    <div className="cdialog-back no-print" onClick={busy ? undefined : onNo}>
+      <div className="cdialog" role="alertdialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <div className="cdialog-title">{title}</div>
+        {text && <div className="cdialog-text">{text}</div>}
+        <div className="cdialog-btns">
+          <button className="btn ghost" disabled={busy} onClick={onNo}>{noLabel || t('cancel')}</button>
+          <button className={'btn ' + (danger ? 'danger' : 'primary')} disabled={busy} onClick={onYes}>{busy ? '…' : yesLabel}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

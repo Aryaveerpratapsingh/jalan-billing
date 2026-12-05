@@ -86,9 +86,16 @@ async def main():
 
         # delete unused (with confirm)
         await card.click(); await pg.wait_for_selector('.pform')
-        await pg.locator('.pf-opt button', has_text='Delete').click()
-        check('Delete asks to confirm', 'forever?' in await pg.locator('.pf-confirm').inner_text())
-        await pg.locator('.pf-confirm .btn.danger').click(); await pg.wait_for_timeout(700)
+        await pg.locator('.pf-opt button', has_text='Delete').tap(); await pg.wait_for_timeout(300)
+        dlg = pg.locator('.cdialog')
+        bb = await dlg.bounding_box()
+        vp = pg.viewport_size
+        check('Delete question pops up in the middle of the screen (no scrolling needed)',
+              await dlg.count() == 1 and bb and bb['y'] > 0 and bb['y'] + bb['height'] < vp['height'] and 'Delete Test Sattu 2 kg?' in await dlg.inner_text(), bb)
+        await pg.locator('.cdialog .btn.ghost').tap(); await pg.wait_for_timeout(300)
+        check('"Keep it" closes the question and keeps the product', await dlg.count() == 0 and await pg.locator('.fpage').count() == 1)
+        await pg.locator('.pf-opt button', has_text='Delete').tap(); await pg.wait_for_timeout(300)
+        await pg.locator('.cdialog .btn.danger').tap(); await pg.wait_for_timeout(800)
         check('Unused product deleted', await card.count() == 0 and 'Deleted Test Sattu' in await pg.locator('.success').inner_text())
         check('Back to the original count', await pg.locator('.prod-card').count() == n0)
 

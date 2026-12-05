@@ -967,3 +967,11 @@ tr.tap { cursor: pointer; } .linkish { color: var(--accent); font-weight: 700; }
 [data-theme="dark"] .tag.bad-tag { background: #3d1c19; color: #ffb3aa; }
 .pack.oos { opacity: .55; background: repeating-linear-gradient(-45deg, transparent 0 8px, rgba(196,71,59,.06) 8px 16px); }
 .pack.oos .pack-stock { color: #c4473b; font-weight: 800; }
+/* v11.1: centred yes/no question */
+.cdialog-back { position: fixed; inset: 0; z-index: 120; background: rgba(10,12,30,.45); display: flex; align-items: center; justify-content: center; padding: 20px; animation: fadeIn .15s ease-out both; }
+.cdialog { background: var(--card); color: var(--ink); border-radius: 20px; padding: 20px; width: 100%; max-width: 380px; box-shadow: 0 20px 50px -10px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 10px; }
+.cdialog-title { font-size: 18px; font-weight: 800; }
+.cdialog-text { color: var(--muted); font-size: 14.5px; }
+.cdialog-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.cdialog-btns .btn { padding: 12px; font-size: 15.5px; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }

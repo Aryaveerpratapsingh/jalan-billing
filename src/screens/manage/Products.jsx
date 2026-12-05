@@ -4,7 +4,7 @@ import { t, errorText } from '../../i18n.js';
 import { activeTypes, typeLabel } from '../../types.js';
 import { pctText } from '../../gst.js';
 import { money } from '../../util.js';
-import { FullPage } from '../../Sheet.jsx';
+import { FullPage, ConfirmDialog } from '../../Sheet.jsx';
 import { ENGLISH_ONLY } from '../../appmode.js';
 
 // Products & rates — one card per product; tap it to change everything about it in one form.
@@ -183,14 +183,11 @@ function ProductForm({ product, rates, uses, changes, onClose, onSaved }) {
               {uses === 0 && !confirmDel && <button className="btn danger" disabled={busy} onClick={() => setConfirmDel(true)}>🗑 {L('Delete', 'हटाएँ')}</button>}
             </div>
             {confirmDel && (
-              <div className="pf-confirm">
-                <b>{L(`Delete ${product.name} ${product.pack_size} forever?`, `${product.name} ${product.pack_size} हमेशा के लिए हटाएँ?`)}</b>
-                <div className="muted small">{L('Its rates go too. This cannot be undone.', 'इसकी दरें भी हटेंगी। वापस नहीं होगा।')}</div>
-                <div className="row-btns">
-                  <button className="btn ghost" onClick={() => setConfirmDel(false)}>{L('Keep it', 'रहने दें')}</button>
-                  <button className="btn danger" disabled={busy} onClick={del}>{L('Yes, delete', 'हाँ, हटाएँ')}</button>
-                </div>
-              </div>
+              <ConfirmDialog danger busy={busy}
+                title={L(`Delete ${product.name} ${product.pack_size}?`, `${product.name} ${product.pack_size} हटाएँ?`)}
+                text={L('It will be removed with its rates. This cannot be undone.', 'इसकी दरों के साथ हट जाएगा। वापस नहीं होगा।')}
+                yesLabel={L('Yes, delete', 'हाँ, हटाएँ')} noLabel={L('Keep it', 'रहने दें')}
+                onYes={del} onNo={() => setConfirmDel(false)} />
             )}
           </div>
         )}
