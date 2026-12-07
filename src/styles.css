@@ -1038,3 +1038,19 @@ tr.tap { cursor: pointer; } .linkish { color: var(--accent); font-weight: 700; }
 .keypad .key { font-size: 1.4rem; font-weight: 600; padding: 14px 0; min-height: 54px; }
 .qty-actions { display: flex; gap: 10px; justify-content: flex-end; }
 .qty-actions .qty-add { flex: 1; }
+
+/* Home: sales by product (day / month) */
+.psales .label-row { align-items: center; }
+.psales-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.psales-seg button { appearance: none; border: 0; background: var(--card); color: var(--muted); padding: 6px 12px; min-height: 34px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.psales-seg button.on { background: var(--navy); color: #fff; }
+.psales-row { padding: 9px 0; border-top: 1px solid var(--line); }
+.psales-row:first-of-type { border-top: 0; }
+.psales-top, .psales-sub, .psales-total { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.psales-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.psales-sub { font-size: 13px; margin-top: 2px; }
+.psales-bar { height: 5px; border-radius: 3px; background: var(--line); margin-top: 6px; overflow: hidden; }
+.psales-bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.psales-total { border-top: 2px solid var(--line); margin-top: 6px; padding-top: 10px; font-size: 14px; }
+.psales-more { margin-top: 6px; }
+.psales-empty { padding: 10px 0; }

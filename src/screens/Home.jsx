@@ -20,6 +20,7 @@ const short = (n) => { n = Number(n) || 0; return n >= 1e7 ? '₹' + (n / 1e7).t
 export const CARDS = [
   ['kpis', 'Money in & credit'],
   ['target', 'Monthly target'],
+  ['products', 'Sales by product (day / month)'],
   ['attention', 'Needs you'],
   ['activity', 'Latest activity'],
   ['trend', '30-day trend'],
@@ -118,6 +119,67 @@ function Customize({ layout, onSave, onClose }) {
 
 // Owner home: how today is going, at one glance
 // The picture that gets shared on WhatsApp ("Share report")
+// Sales by product: every product sold on the chosen day, or from the 1st of that month to that day.
+// Uses the same server report as Reports (needs the "reports" permission; hidden otherwise).
+function ProductSales({ date, active, isToday }) {
+  const [mode, setMode] = useState('day');
+  const [rows, setRows] = useState(null);
+  const [err, setErr] = useState('');
+  const [denied, setDenied] = useState(false);
+  const [all, setAll] = useState(false);
+  const from = mode === 'day' ? date : date.slice(0, 8) + '01';
+  useEffect(() => {
+    if (!active) return undefined;
+    let live = true; setErr('');
+    api.salesReport(from, date)
+      .then((r) => { if (live) setRows((r && r.by_product) || []); })
+      .catch((e) => { if (!live) return; if (/permission|not allowed|reports/i.test(String(e && e.message))) setDenied(true); else setErr(errorText(e)); });
+    return () => { live = false; };
+  }, [from, date, active]);
+  if (denied) return null;
+  const total = (rows || []).reduce((a, r) => a + Number(r.amount || 0), 0);
+  const kg = (rows || []).reduce((a, r) => a + Number(r.qty || 0), 0);
+  const monthName = new Date(date + 'T12:00:00Z').toLocaleDateString('en-IN', { month: 'long', timeZone: 'UTC' });
+  const dayLbl = isToday ? 'Today' : new Date(date + 'T12:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const shown = rows ? (all ? rows : rows.slice(0, 8)) : [];
+  const q = (n) => { n = Number(n) || 0; return (Math.round(n * 100) / 100).toLocaleString('en-IN'); };
+  return (
+    <section className="panel psales">
+      <div className="label-row">
+        <span className="label">📦 Sales by product</span>
+        <div className="psales-seg" role="tablist" aria-label="Day or month">
+          <button role="tab" aria-selected={mode === 'day'} className={mode === 'day' ? 'on' : ''} onClick={() => { haptic(); setMode('day'); }}>{dayLbl}</button>
+          <button role="tab" aria-selected={mode === 'month'} className={mode === 'month' ? 'on' : ''} onClick={() => { haptic(); setMode('month'); }}>{monthName}</button>
+        </div>
+      </div>
+      <div className="muted small">{mode === 'day' ? (isToday ? 'Sold today' : 'Sold on ' + dayLbl) : `1 ${monthName} – ${dayLbl}`}</div>
+      {err && <p className="error">{err}</p>}
+      {!rows && !err && <Skeleton lines={3} />}
+      {rows && rows.length === 0 && <div className="muted psales-empty">No sales {mode === 'day' ? 'on this day' : 'this month'} yet</div>}
+      {shown.map((r) => {
+        const pct = total > 0 ? Math.round((Number(r.amount) / total) * 100) : 0;
+        return (
+          <div key={r.name} className="psales-row">
+            <div className="psales-top">
+              <span className="psales-name">{r.name}</span>
+              <b className="num">{money(r.amount)}</b>
+            </div>
+            <div className="psales-sub">
+              <span>{q(r.qty)} kg{Number(r.free) > 0 ? ` + ${q(r.free)} kg free` : ''}</span>
+              <span className="muted">{pct}%</span>
+            </div>
+            <div className="psales-bar" aria-hidden="true"><i style={{ width: pct + '%' }} /></div>
+          </div>
+        );
+      })}
+      {rows && rows.length > 8 && <button className="link-btn psales-more" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${rows.length} products`}</button>}
+      {rows && rows.length > 0 && (
+        <div className="psales-total"><span>Total · {rows.length} product{rows.length > 1 ? 's' : ''} · {q(kg)} kg</span><b className="num">{money(total)}</b></div>
+      )}
+    </section>
+  );
+}
+
 function ReportCard({ d, date }) {
   const s = d.sales || {};
   const nice = new Date(date + 'T12:00:00Z').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -259,6 +321,7 @@ export default function Home({ active, goTo, profile }) {
         {feed.length === 0 ? <div className="muted">Nothing yet</div> : <div className="act-list">{feed.map((x, i) => <ActivityRow key={x.kind + x.at + i} x={x} />)}</div>}
       </section>
     ) : null),
+    products: () => <ProductSales date={date} active={active} isToday={isToday} />,
     trend: () => (ins && ins.trend30 ? (
       <section className="panel trend-card"><div className="label">📈 Last 30 days</div><Trend rows={ins.trend30} /></section>
     ) : null),
