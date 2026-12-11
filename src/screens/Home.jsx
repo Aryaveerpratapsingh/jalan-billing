@@ -26,6 +26,7 @@ export const CARDS = [
   ['trend', '30-day trend'],
   ['mix', 'What sells (30 days)'],
   ['close', 'Day close'],
+  ['expenses', 'Cash expenses (day / month)'],
   ['top', 'Top products today'],
 ];
 function layoutFrom(prefs) {
@@ -121,6 +122,68 @@ function Customize({ layout, onSave, onClose }) {
 // The picture that gets shared on WhatsApp ("Share report")
 // Sales by product: every product sold on the chosen day, or from the 1st of that month to that day.
 // Uses the same server report as Reports (needs the "reports" permission; hidden otherwise).
+// Cash taken out of the galla (salary, tea, coffee packs...): day or month, biggest heads first
+const EXP_ICON = { SALARY: '👷', TEA: '☕', SUPPLIES: '🧴', TRANSPORT: '🛺', REPAIR: '🔧', OTHER: '📝' };
+function ExpensesCard({ date, active, isToday }) {
+  const [mode, setMode] = useState('day');
+  const [rows, setRows] = useState(null);
+  const [err, setErr] = useState('');
+  const [all, setAll] = useState(false);
+  const from = mode === 'day' ? date : date.slice(0, 8) + '01';
+  useEffect(() => {
+    if (!active) return undefined;
+    let live = true; setErr(''); setRows(null);
+    api.listExpenses(from, date)
+      .then((r) => { if (live) setRows(r || []); })
+      .catch((e) => { if (live) setErr(errorText(e)); });
+    return () => { live = false; };
+  }, [from, date, active]);
+  const ok = (rows || []).filter((x) => !x.cancelled_at);
+  const total = ok.reduce((a, x) => a + Number(x.amount || 0), 0);
+  const byCat = {};
+  ok.forEach((x) => { byCat[x.category] = (byCat[x.category] || 0) + Number(x.amount); });
+  const heads = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  const monthName = new Date(date + 'T12:00:00Z').toLocaleDateString('en-IN', { month: 'long', timeZone: 'UTC' });
+  const dayLbl = isToday ? 'Today' : new Date(date + 'T12:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const list = rows || [];
+  const shown = all ? list : list.slice(0, 6);
+  const when = (x) => (mode === 'month' ? new Date(x.exp_date + 'T12:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }) + ' · ' : '') + timeIST(x.created_at);
+  return (
+    <section className="panel hexp">
+      <div className="label-row">
+        <span className="label">💸 Cash expenses</span>
+        <div className="psales-seg" role="tablist" aria-label="Day or month">
+          <button role="tab" aria-selected={mode === 'day'} className={mode === 'day' ? 'on' : ''} onClick={() => { haptic(); setMode('day'); setAll(false); }}>{dayLbl}</button>
+          <button role="tab" aria-selected={mode === 'month'} className={mode === 'month' ? 'on' : ''} onClick={() => { haptic(); setMode('month'); setAll(false); }}>{monthName}</button>
+        </div>
+      </div>
+      {err && <p className="error">{err}</p>}
+      {!rows && !err && <Skeleton lines={2} />}
+      {rows && (
+        <>
+          <div className="hexp-total">{money(total)}</div>
+          <div className="muted small">Taken from the galla {mode === 'day' ? (isToday ? 'today' : 'on ' + dayLbl) : `1 ${monthName} – ${dayLbl}`} · {ok.length} {ok.length === 1 ? 'entry' : 'entries'}</div>
+          {heads.length > 1 && (
+            <div className="hexp-cats">{heads.map(([c, v]) => <span key={c} className="chip">{EXP_ICON[c]} {en('exp_' + c)} {money(v)}</span>)}</div>
+          )}
+          {list.length === 0 && <div className="muted psales-empty">No cash expenses {mode === 'day' ? 'on this day' : 'this month'}</div>}
+          {shown.map((x) => (
+            <div key={x.id} className={'hexp-row' + (x.cancelled_at ? ' strike' : '')}>
+              <span aria-hidden="true">{EXP_ICON[x.category]}</span>
+              <div className="hexp-main">
+                <div>{en('exp_' + x.category)}{x.paid_to ? ' · ' + x.paid_to : ''}</div>
+                <div className="muted small">{[x.note, when(x), x.created_by_name, x.cancelled_at ? 'Cancelled: ' + (x.cancel_reason || '') : ''].filter(Boolean).join(' · ')}</div>
+              </div>
+              <b>{money(x.amount)}</b>
+            </div>
+          ))}
+          {list.length > 6 && <button className="link-btn" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${list.length}`}</button>}
+        </>
+      )}
+    </section>
+  );
+}
+
 function ProductSales({ date, active, isToday }) {
   const [mode, setMode] = useState('day');
   const [rows, setRows] = useState(null);
@@ -322,6 +385,7 @@ export default function Home({ active, goTo, profile }) {
       </section>
     ) : null),
     products: () => <ProductSales date={date} active={active} isToday={isToday} />,
+    expenses: () => <ExpensesCard date={date} active={active} isToday={isToday} />,
     trend: () => (ins && ins.trend30 ? (
       <section className="panel trend-card"><div className="label">📈 Last 30 days</div><Trend rows={ins.trend30} /></section>
     ) : null),

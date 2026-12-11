@@ -5,6 +5,7 @@ export const KINDS = [
   ['checkin', 'Cashier signed in', 'A desi good-morning ping when a cashier opens the billing app for the day'],
   ['summary', 'Day close summary', 'Sales, bills and cash check when the day is closed'],
   ['cash', 'Cash short', 'When counted cash is less than expected'],
+  ['expense', 'Cash expense', 'When cash taken from the galla is at or above the amount in Settings'],
   ['cancel', 'Bill cancelled', 'Who cancelled which bill, and why'],
   ['discount', 'Big discount', 'Discounts above the alert % in Settings'],
   ['stock', 'Low / out of stock', 'When a product runs low or runs out'],

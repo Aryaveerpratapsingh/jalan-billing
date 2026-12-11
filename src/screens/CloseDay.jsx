@@ -6,8 +6,8 @@ import { money, todayIST } from '../util.js';
 import { pendingCount, onSafetyChange } from '../offline.js';
 
 // Day end: the database works out the cash that SHOULD be in the galla
-// (cash bills + udhaar paid in cash + cash from salesmen - cash refunds)
-export default function CloseDay({ active, profile }) {
+// (cash bills + udhaar paid in cash + cash from salesmen - cash refunds - cash expenses)
+export default function CloseDay({ active, profile, goTo }) {
   const [closing, setClosing] = useState(undefined);  // undefined = loading, null = open day
   const [sum, setSum] = useState(null);
   const [counted, setCounted] = useState('');
@@ -63,6 +63,7 @@ export default function CloseDay({ active, profile }) {
             <tr><td>+ {t('cashPayments')}</td><td className="num">{money(closing.cash_payments)}</td></tr>
             <tr><td>+ {t('salesmanCash')}</td><td className="num">{money(closing.salesman_cash)}</td></tr>
             <tr><td>− {t('cashRefunds')}</td><td className="num">{money(closing.cash_refunds)}</td></tr>
+            <tr><td>− {t('cashExpenses')}</td><td className="num">{money(closing.cash_expenses || 0)}</td></tr>
             <tr className="bold"><td>{t('expectedCash')}</td><td className="num">{money(closing.expected_cash)}</td></tr>
             <tr><td>{t('countedCash')}</td><td className="num">{money(closing.counted_cash)}</td></tr>
             <tr className={mark(d)}><td>{t('difference')} ({word(d)})</td><td className="num">{money(d)}</td></tr>
@@ -76,7 +77,7 @@ export default function CloseDay({ active, profile }) {
     );
   }
 
-  const expected = Math.round((sum.cashBills + sum.cashPayments + sum.salesmanCash - sum.cashRefunds) * 100) / 100;
+  const expected = Math.round((sum.cashBills + sum.cashPayments + sum.salesmanCash - sum.cashRefunds - (sum.cashExpenses || 0)) * 100) / 100;
   const diff = counted === '' ? null : Math.round((Number(counted) - expected) * 100) / 100;
 
   return (
@@ -90,6 +91,7 @@ export default function CloseDay({ active, profile }) {
           <tr><td>+ {t('cashPayments')}</td><td className="num">{money(sum.cashPayments)}</td></tr>
           <tr><td>+ {t('salesmanCash')}</td><td className="num">{money(sum.salesmanCash)}</td></tr>
           <tr><td>− {t('cashRefunds')}</td><td className="num">{money(sum.cashRefunds)}</td></tr>
+          <tr className="exp-line"><td>− {t('cashExpenses')}{goTo && can(profile, 'expenses') && <> <button className="link-btn" onClick={() => goTo('expensesTab')}>{t('expensesTab')} ›</button></>}</td><td className="num">{money(sum.cashExpenses || 0)}</td></tr>
           <tr className="bold"><td>{t('expectedCash')}</td><td className="num">{money(expected)}</td></tr>
           <tr><td>{t('upiTotal')}</td><td className="num">{money(sum.upi)}</td></tr>
           <tr><td>{t('creditTotal')}</td><td className="num">{money(sum.udhaar)}</td></tr>

@@ -46,7 +46,7 @@ const db = {
     { id: 8, name: 'Sunita Devi (DUMMY)', phone: null, customer_type: 'RETAIL', credit_allowed: false, credit_limit: null, approved: true, active: true, past: 2 },
     { id: 9, name: 'Sharma General Store (DUMMY)', phone: null, customer_type: 'RETAIL', credit_allowed: false, credit_limit: null, approved: true, active: true, past: 1 },
   ],
-  settings: { max_staff_discount_pct: 5, big_discount_alert_pct: 3, low_stock_level: 10, upi_id: 'jalan-demo@example', upi_name: 'Jalan Flour Mills (DEMO)', monthly_target: 150000, gst_mode: 'ADD', round_bills: 1 },
+  settings: { max_staff_discount_pct: 5, big_discount_alert_pct: 3, low_stock_level: 10, big_expense_alert: 500, upi_id: 'jalan-demo@example', upi_name: 'Jalan Flour Mills (DEMO)', monthly_target: 150000, gst_mode: 'ADD', round_bills: 1 },
   schemes: [{ id: 1, name: 'Besan 1 kg: 10 + 1 free', product_id: 1, customer_type: null, buy_qty: 10, free_product_id: null, free_qty: 1, valid_from: daysAgo(30), valid_to: null, active: true }],
   salesmen: [
     { id: 1, name: 'Raju (DUMMY)', phone: '9000000011', rate_type: 'RETAIL', active: true },
@@ -54,7 +54,7 @@ const db = {
   ],
   stock: { 1: 100, 2: 100, 3: 100, 4: 100, 5: 100, 6: 8, 7: 20, 8: 100, 9: 100, 10: 60 },
   moves: [], bills: [], items: [], returns: [], payments: [], paycancel: {}, trips: [], tripMoves: [], settlements: {},
-  closings: {}, problems: [], seq: 0,
+  closings: {}, problems: [], seq: 0, expenses: [],
 };
 
 const rate = (pid, type) => {
@@ -124,12 +124,12 @@ export function getSimulatedOffline() { return offline; }
 
 // ---------- login, users & roles (same rules as the real database) ----------
 const ALL = ['bill_new','bills_view','stock_in','damage','credit','salesman','close_day','discount_over','credit_over','cancel_bill',
-  'returns','cancel_payment','reopen_day','stock_adjust','rates','customers','schemes','salesmen_manage','settings','alerts','backup','users','reports','devices'];
+  'returns','cancel_payment','reopen_day','stock_adjust','rates','customers','schemes','salesmen_manage','settings','alerts','backup','users','reports','devices','expenses'];
 db.roles = [
   { code: 'owner', name: 'Admin (full control)', name_hi: 'एडमिन (पूर्ण नियंत्रण)', permissions: ALL, is_system: true, active: true, sort_order: 1, app_access: 'both' },
   { code: 'cma', name: 'CMA', name_hi: 'सीएमए', permissions: ALL.filter((k) => !['settings', 'users', 'reopen_day', 'devices'].includes(k)), is_system: false, active: true, sort_order: 2, app_access: 'both' },
-  { code: 'staff', name: 'Counter staff', name_hi: 'काउंटर स्टाफ', permissions: ['bill_new','bills_view','stock_in','damage','credit','salesman','close_day'], is_system: false, active: true, sort_order: 3, app_access: 'pos' },
-  { code: 'cashier', name: 'Cashier', name_hi: 'कैशियर', permissions: ['bill_new','bills_view','credit','close_day'], is_system: false, active: true, sort_order: 4, app_access: 'pos' },
+  { code: 'staff', name: 'Counter staff', name_hi: 'काउंटर स्टाफ', permissions: ['bill_new','bills_view','stock_in','damage','credit','salesman','close_day','expenses'], is_system: false, active: true, sort_order: 3, app_access: 'pos' },
+  { code: 'cashier', name: 'Cashier', name_hi: 'कैशियर', permissions: ['bill_new','bills_view','credit','close_day','expenses'], is_system: false, active: true, sort_order: 4, app_access: 'pos' },
 ];
 const ago = (h) => new Date(Date.now() - h * 36e5).toISOString();
 db.users = [
@@ -894,6 +894,7 @@ function summary(date) {
     cashPayments: sum(db.payments.filter((p) => p.pay_date === date && p.mode === 'CASH' && !db.paycancel[p.id]).map((p) => p.amount)),
     cashRefunds: sum(db.returns.filter((r) => r.return_date === date && r.refund_mode === 'CASH').map((r) => r.amount)),
     salesmanCash: sum(db.trips.filter((t) => t.trip_date === date && db.settlements[t.id]).map((t) => db.settlements[t.id].cash)),
+    cashExpenses: sum(db.expenses.filter((x) => x.exp_date === date && !x.cancelled_at).map((x) => x.amount)),
   };
 }
 export async function getDaySummary(date) { await pause(); return summary(date); }
@@ -905,13 +906,51 @@ export async function closeDay(countedCash, note) {
   const today = todayIST();
   if (db.closings[today]) fail('Today is already closed');
   const s = summary(today);
-  const expected = round2(s.cashBills + s.cashPayments + s.salesmanCash - s.cashRefunds);
+  const expected = round2(s.cashBills + s.cashPayments + s.salesmanCash - s.cashRefunds - s.cashExpenses);
   const row = { close_date: today, bills_count: s.count, expected_cash: expected, counted_cash: Number(countedCash),
     difference: round2(Number(countedCash) - expected), upi_total: s.upi, udhaar_total: s.udhaar, note: note || null,
-    cash_bills: s.cashBills, cash_payments: s.cashPayments, cash_refunds: s.cashRefunds, salesman_cash: s.salesmanCash, closed_at: new Date().toISOString() };
+    cash_bills: s.cashBills, cash_payments: s.cashPayments, cash_refunds: s.cashRefunds, salesman_cash: s.salesmanCash, cash_expenses: s.cashExpenses, closed_at: new Date().toISOString() };
   db.closings[today] = row;
   return row;
 }
+// ---------- cash expenses (money taken out of the galla) - same rules as the database ----------
+export const EXPENSE_CATS = ['SALARY', 'TEA', 'SUPPLIES', 'TRANSPORT', 'REPAIR', 'OTHER'];
+export async function listExpenses(from, to) {
+  await pause();
+  if (!hasPerm('expenses') && !hasPerm('reports')) return [];
+  return db.expenses.filter((x) => x.exp_date >= from && x.exp_date <= (to || from)).map((x) => ({ ...x }))
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+}
+export async function addExpense(category, amount, paidTo, note) {
+  await pause();
+  needPerm('expenses');
+  const to = String(paidTo || '').trim() || null; const nt = String(note || '').trim() || null;
+  if (!EXPENSE_CATS.includes(category)) fail('Choose what the money was for');
+  if (!(Number(amount) > 0)) fail('Amount must be more than 0');
+  if (Number(amount) > 1000000) fail('Amount is too big');
+  if (category === 'SALARY' && !to) fail('Write whose salary or advance this is');
+  if (category === 'OTHER' && !nt) fail('Write what the money was for');
+  if (dayClosed()) fail('Today is already closed. Ask an admin to reopen the day first');
+  const u = me();
+  const row = { id: db.expenses.length + 1, exp_date: todayIST(), category, amount: round2(Number(amount)), paid_to: to, note: nt,
+    created_by: u ? u.id : null, created_by_name: u ? u.full_name : '', created_at: new Date().toISOString(), cancelled_at: null, cancel_reason: null };
+  db.expenses.push(row);
+  return { ...row };
+}
+export async function cancelExpense(id, reason) {
+  await pause();
+  needPerm('expenses');
+  if (!String(reason || '').trim()) fail('A reason is required');
+  const x = db.expenses.find((e) => e.id === id);
+  if (!x) fail('Expense not found');
+  if (x.cancelled_at) fail('This expense is already cancelled');
+  if (x.exp_date !== todayIST()) fail("Only today's expenses can be cancelled");
+  if (dayClosed(x.exp_date)) fail('Today is already closed. Ask an admin to reopen the day first');
+  if (x.created_by !== (me() || {}).id && !hasPerm('cancel_bill')) fail('Not allowed: you can cancel only your own expenses');
+  Object.assign(x, { cancelled_at: new Date().toISOString(), cancel_reason: String(reason).trim() });
+  return { ...x };
+}
+
 export async function reopenDay(date) {
   await pause();
   needPerm('reopen_day');

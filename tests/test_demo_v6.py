@@ -49,7 +49,7 @@ async def main():
         await login(pg, 'counter')
         await pg.wait_for_selector('.topbar')
         tb = await tabs(pg)
-        check('POS: counter staff gets the 6 counter tabs only', tb == ['New Bill', 'Bills', 'Credit', 'Salesman', 'Stock', 'Close Day'], tb)
+        check('POS: counter staff gets the 7 counter tabs only', tb == ['New Bill', 'Bills', 'Credit', 'Salesman', 'Stock', 'Expenses', 'Close Day'], tb)
         check('POS: header says Jalan POS', 'Jalan POS' in await pg.locator('.topbar').inner_text())
         await logout(pg)
         await login(pg, 'titu')

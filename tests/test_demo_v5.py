@@ -115,7 +115,7 @@ async def main():
         await login('counter', 'demo1234')
         await pg.wait_for_selector('.topbar')
         tabs = [x.split(' / ')[0] for x in await pg.locator('.tab .tab-full').all_inner_texts()]
-        check('counter staff: 6 counter tabs, no Manage', 'Manage' not in tabs and len(tabs) == 6, tabs)
+        check('counter staff: 7 counter tabs (with Expenses), no Manage', 'Manage' not in tabs and len(tabs) == 7, tabs)
 
         # dark login + phone size
         await pg.locator('button', has_text='Log out').click()

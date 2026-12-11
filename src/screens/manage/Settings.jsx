@@ -7,6 +7,7 @@ const FIELDS = [
   ['max_staff_discount_pct', 'staffDiscountPct', false],
   ['big_discount_alert_pct', 'bigDiscountPct', false],
   ['low_stock_level', 'lowStockLevel', false],
+  ['big_expense_alert', 'bigExpenseAlert', false],
   ['monthly_target', 'monthlyTarget', false],
   ['upi_id', 'upiId', true],
   ['upi_name', 'upiName', true],

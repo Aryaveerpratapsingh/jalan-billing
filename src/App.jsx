@@ -34,6 +34,7 @@ import Credit from './screens/Credit.jsx';
 import Salesman from './screens/Salesman.jsx';
 import StockIn from './screens/StockIn.jsx';
 import CloseDay from './screens/CloseDay.jsx';
+import Expenses from './screens/Expenses.jsx';
 import Manage from './screens/Manage.jsx';
 import Help from './screens/Help.jsx';
 
@@ -41,7 +42,7 @@ import Help from './screens/Help.jsx';
 // POS (counter machine): billing work only. Admin (phones): home, bills, reports, control.
 const POS_TABS = [
   ['newBill', ['bill_new']], ['billsTab', ['bills_view']], ['creditTab', ['credit']], ['salesmanTab', ['salesman']],
-  ['stockTab', ['stock_in', 'damage']], ['closeDay', ['close_day']],
+  ['stockTab', ['stock_in', 'damage']], ['expensesTab', ['expenses']], ['closeDay', ['close_day']],
 ];
 const ADMIN_TABS = [
   ['homeTab', ['reports', 'alerts']], ['billsTab', ['bills_view']], ['reportsTab', ['reports']], ['creditTab', ['credit']],
@@ -53,7 +54,7 @@ const DEVICE_OK = 'jalan.posDeviceOk';
 const firstName = (n) => String(n || '').split(/[\s(]/)[0];
 const NAV_ICON = { homeTab: 'home', billsTab: 'bills', reportsTab: 'reports', creditTab: 'credit', stockTab: 'stock', manageTab: 'manage' };
 const greeting = () => { const h = Number(new Date().toLocaleString('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' })); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
-const TAB_ICON = { homeTab: '🏠', newBill: '🧾', billsTab: '📋', reportsTab: '📊', creditTab: '💳', salesmanTab: '🛵', stockTab: '📦', closeDay: '🔒', manageTab: '⚙️' };
+const TAB_ICON = { homeTab: '🏠', newBill: '🧾', billsTab: '📋', reportsTab: '📊', creditTab: '💳', salesmanTab: '🛵', stockTab: '📦', expensesTab: '💸', closeDay: '🔒', manageTab: '⚙️' };
 
 // If a screen crashes, show a friendly message instead of a blank page
 class ErrorBoundary extends React.Component {
@@ -313,7 +314,7 @@ export default function App() {
   const TABS = TAB_PERMS.filter(([, keys]) => canAny(profile, keys)).map(([k]) => k);
   const screens = {
     newBill: NewBill, billsTab: TodayBills, creditTab: Credit, salesmanTab: Salesman,
-    stockTab: StockIn, closeDay: CloseDay, manageTab: Manage, homeTab: Home, reportsTab: Reports,
+    stockTab: StockIn, expensesTab: Expenses, closeDay: CloseDay, manageTab: Manage, homeTab: Home, reportsTab: Reports,
   };
 
   if (IS_ADMIN) {

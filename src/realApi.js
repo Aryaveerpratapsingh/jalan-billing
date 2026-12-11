@@ -317,11 +317,12 @@ export async function getStock() {
 
 // ---------- day close ----------
 export async function getDaySummary(date) {
-  const [bills, pays, rets, setts] = await Promise.all([
+  const [bills, pays, rets, setts, exps] = await Promise.all([
     sb.from('bills').select('total, payment_mode').eq('bill_date', date).eq('status', 'ACTIVE'),
     sb.from('payments').select('amount, mode, payment_cancellations(reason)').eq('pay_date', date),
     sb.from('bill_returns').select('amount, refund_mode').eq('return_date', date),
     sb.from('trips').select('trip_settlements(cash, settled_at)').eq('trip_date', date),
+    sb.from('cash_expenses').select('amount').eq('exp_date', date).is('cancelled_at', null),
   ]);
   const b = check(bills);
   const sum = (arr, f) => arr.reduce((s, x) => s + Number(f(x) || 0), 0);
@@ -333,6 +334,8 @@ export async function getDaySummary(date) {
     cashPayments: sum(check(pays).filter((p) => p.mode === 'CASH' && !one(p.payment_cancellations)), (p) => p.amount),
     cashRefunds: sum(check(rets).filter((r) => r.refund_mode === 'CASH'), (r) => r.amount),
     salesmanCash: sum(check(setts).map((t) => one(t.trip_settlements)).filter(Boolean), (s) => s.cash),
+    // before the v14 database change the table doesn't exist yet: count 0 instead of failing
+    cashExpenses: exps.error ? 0 : sum(exps.data || [], (x) => x.amount),
   };
 }
 export async function getDayClosing(date) {
@@ -342,6 +345,19 @@ export async function closeDay(countedCash, note) {
   return check(await sb.rpc('close_day', { p_counted_cash: countedCash, p_note: note || null }));
 }
 export async function reopenDay(date) { check(await sb.rpc('reopen_day', { p_date: date })); }
+
+// ---------- cash expenses (money taken out of the galla) ----------
+export const EXPENSE_CATS = ['SALARY', 'TEA', 'SUPPLIES', 'TRANSPORT', 'REPAIR', 'OTHER'];
+export async function listExpenses(from, to) {
+  return check(await sb.from('cash_expenses').select('*').gte('exp_date', from).lte('exp_date', to || from)
+    .order('created_at', { ascending: false }));
+}
+export async function addExpense(category, amount, paidTo, note) {
+  return check(await sb.rpc('add_expense', { p_category: category, p_amount: amount, p_paid_to: paidTo || null, p_note: note || null }));
+}
+export async function cancelExpense(id, reason) {
+  return check(await sb.rpc('cancel_expense', { p_id: id, p_reason: reason }));
+}
 
 // ---------- owner / CMA: products, rates, schemes, settings ----------
 export async function listProducts() {

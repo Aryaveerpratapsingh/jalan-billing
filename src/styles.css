@@ -1054,3 +1054,19 @@ tr.tap { cursor: pointer; } .linkish { color: var(--accent); font-weight: 700; }
 .psales-total { border-top: 2px solid var(--line); margin-top: 6px; padding-top: 10px; font-size: 14px; }
 .psales-more { margin-top: 6px; }
 .psales-empty { padding: 10px 0; }
+
+/* v14: Expenses (cash taken out of the galla) */
+.exp-cats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.exp-cats .pay { font-size: 14px; }
+.exp-amount { font-size: 22px; font-weight: 800; }
+.exp-help { margin-top: 0; }
+.exp-table td:first-child { line-height: 1.35; }
+.exp-cancel { margin-top: 8px; }
+.exp-cancel-btn { margin-top: 4px; }
+@media (max-width: 520px) { .exp-cats { grid-template-columns: repeat(2, 1fr); } }
+.hexp-row { display: flex; align-items: baseline; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.hexp-row:last-child { border-bottom: 0; }
+.hexp-row .hexp-main { flex: 1; min-width: 0; }
+.hexp-row b { font-variant-numeric: tabular-nums; }
+.hexp-cats { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.hexp-total { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
