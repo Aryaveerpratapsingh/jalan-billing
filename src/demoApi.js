@@ -34,6 +34,7 @@ const db = {
     { id: 8, name: 'Maida', pack_size: '500 g', unit: 'pcs', base: 28, pack_per_carton: null, category: 'flour', barcode: null, active: true, gst_rate: 5, hsn_code: null },
     { id: 9, name: 'Sooji', pack_size: '500 g', unit: 'pcs', base: 30, pack_per_carton: null, category: 'flour', barcode: null, active: true, gst_rate: 5, hsn_code: null },
     { id: 10, name: 'Khaman Dhokla Mix', pack_size: '200 g', unit: 'pcs', base: 60, pack_per_carton: null, category: 'mix', barcode: null, active: true, gst_rate: 5, hsn_code: null },
+    { id: 11, name: 'Besan', pack_size: '10 kg', unit: 'kg', base: 101, pack_per_carton: null, category: 'besan', barcode: null, active: true, gst_rate: 5, hsn_code: null },
   ],
   customers: [
     { id: 1, name: 'Cash customer', phone: null, customer_type: 'RETAIL', credit_allowed: false, credit_limit: null, approved: true, active: true, past: 0 },
@@ -52,7 +53,7 @@ const db = {
     { id: 1, name: 'Raju (DUMMY)', phone: '9000000011', rate_type: 'RETAIL', active: true },
     { id: 2, name: 'Sonu (DUMMY)', phone: null, rate_type: 'UPPER_BAZAR', active: true },
   ],
-  stock: { 1: 100, 2: 100, 3: 100, 4: 100, 5: 100, 6: 8, 7: 20, 8: 100, 9: 100, 10: 60 },
+  stock: { 1: 100, 2: 100, 3: 100, 4: 100, 5: 100, 6: 8, 7: 20, 8: 100, 9: 100, 10: 60, 11: 500 },
   moves: [], bills: [], items: [], returns: [], payments: [], paycancel: {}, trips: [], tripMoves: [], settlements: {},
   closings: {}, problems: [], seq: 0, expenses: [],
 };

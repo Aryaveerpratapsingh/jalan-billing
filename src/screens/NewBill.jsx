@@ -5,7 +5,7 @@ import { can } from '../perms.js';
 import { money, qtyText, printBill, todayIST } from '../util.js';
 import Receipt from './Receipt.jsx';
 import { computeBill, gstMode, pctText } from '../gst.js';
-import { isKg, qtyWithUnit } from '../units.js';
+import { isKg, qtyWithUnit, bagKg } from '../units.js';
 import { productFamily } from '../brand.js';
 import { activeTypes, typeLabel, typeClass, setTypes } from '../types.js';
 import {
@@ -538,6 +538,7 @@ export default function NewBill({ active, profile }) {
                     {p && p.pack_per_carton && (
                       <button className="btn small" onClick={() => bump(l.product_id, p.pack_per_carton)}>+1 {t('carton')} ({p.pack_per_carton})</button>
                     )}
+                    {bagKg(p) > 0 && <button className="btn small bag-btn" onClick={() => bump(l.product_id, bagKg(p))}>+1 {t('bag')} ({bagKg(p)} kg)</button>}
                   </div>
                 </div>
               );
@@ -577,6 +578,9 @@ export default function NewBill({ active, profile }) {
                 {p && p.pack_per_carton && (
                   <button className="btn small" onClick={() => setQtyPick({ ...qtyPick, val: String(p.pack_per_carton), fresh: true })}>1 {t('carton')} ({p.pack_per_carton})</button>
                 )}
+                {bagKg(p) > 0 && [1, 2, 5].map((b) => (
+                  <button key={'bag' + b} className={'btn small bag-btn' + (n === b * bagKg(p) ? ' on' : '')} onClick={() => setQtyPick({ ...qtyPick, val: String(b * bagKg(p)), fresh: true })}>{b} {t(b === 1 ? 'bag' : 'bags')} ({b * bagKg(p)} kg)</button>
+                ))}
               </div>
               <div className="keypad">
                 {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'].map((k) => (
