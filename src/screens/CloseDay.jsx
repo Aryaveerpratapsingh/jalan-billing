@@ -61,7 +61,6 @@ export default function CloseDay({ active, profile, goTo }) {
             <tr><td>{t('bills')}</td><td className="num">{closing.bills_count}</td></tr>
             <tr><td>{t('cashBills')}</td><td className="num">{money(closing.cash_bills)}</td></tr>
             <tr><td>+ {t('cashPayments')}</td><td className="num">{money(closing.cash_payments)}</td></tr>
-            <tr><td>+ {t('salesmanCash')}</td><td className="num">{money(closing.salesman_cash)}</td></tr>
             <tr><td>− {t('cashRefunds')}</td><td className="num">{money(closing.cash_refunds)}</td></tr>
             <tr><td>− {t('cashExpenses')}</td><td className="num">{money(closing.cash_expenses || 0)}</td></tr>
             <tr className="bold"><td>{t('expectedCash')}</td><td className="num">{money(closing.expected_cash)}</td></tr>
@@ -89,7 +88,6 @@ export default function CloseDay({ active, profile, goTo }) {
           <tr><td>{t('bills')}</td><td className="num">{sum.count}</td></tr>
           <tr><td>{t('cashBills')}</td><td className="num">{money(sum.cashBills)}</td></tr>
           <tr><td>+ {t('cashPayments')}</td><td className="num">{money(sum.cashPayments)}</td></tr>
-          <tr><td>+ {t('salesmanCash')}</td><td className="num">{money(sum.salesmanCash)}</td></tr>
           <tr><td>− {t('cashRefunds')}</td><td className="num">{money(sum.cashRefunds)}</td></tr>
           <tr className="exp-line"><td>− {t('cashExpenses')}{goTo && can(profile, 'expenses') && <> <button className="link-btn" onClick={() => goTo('expensesTab')}>{t('expensesTab')} ›</button></>}</td><td className="num">{money(sum.cashExpenses || 0)}</td></tr>
           <tr className="bold"><td>{t('expectedCash')}</td><td className="num">{money(expected)}</td></tr>

@@ -45,7 +45,7 @@ export default function Reports({ active }) {
   const sections = r ? [
     ['byDay', r.by_day.length, () => (
       <table className="rep-table"><tbody>
-        {r.by_day.map((x) => <tr key={x.date}><td>{x.date}</td><td className="num muted">{x.bills}</td><td className="num"><b>{money(x.total)}</b></td></tr>)}
+        {r.by_day.map((x) => <tr key={x.date}><td>{new Date(x.date + 'T12:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}</td><td className="num muted">{x.bills}</td><td className="num"><b>{money(x.total)}</b></td></tr>)}
       </tbody></table>)],
     ['byProduct', r.by_product.length, () => (
       <table className="rep-table"><thead><tr><th /><th className="num">{t('qtyLbl')}</th><th className="num">{t('freeLbl')}</th><th className="num">{t('amountLbl')}</th></tr></thead><tbody>
@@ -66,11 +66,6 @@ export default function Reports({ active }) {
     ['byStaff', r.by_staff.length, () => (
       <table className="rep-table"><tbody>
         {r.by_staff.map((x) => <tr key={x.name}><td>{x.name}</td><td className="num muted">{x.bills}</td><td className="num"><b>{money(x.total)}</b></td></tr>)}
-      </tbody></table>)],
-    ['bySalesman', r.salesmen.length, () => (
-      <table className="rep-table"><thead><tr><th /><th className="num">{t('tripsLbl')}</th><th className="num">{t('soldLbl')}</th><th className="num">{t('differenceLbl')}</th></tr></thead><tbody>
-        {r.salesmen.map((x) => <tr key={x.name}><td>{x.name}</td><td className="num">{x.trips}</td><td className="num">{money(x.sold)}</td>
-          <td className={'num ' + (Number(x.difference) < 0 ? 'neg' : '')}>{money(x.difference)}</td></tr>)}
       </tbody></table>)],
   ] : [];
 

@@ -3,5 +3,5 @@
 export const isKg = (p) => !!p && p.unit === 'kg';
 // One tap on the bill adds 1 (1 kg for kilo products — the smallest sale)
 export const tapStep = () => 1;
-// "5 kg" for kilo products, plain number for packs / bags
-export function qtyWithUnit(p, qty, qtyText) { return qtyText(qty) + (isKg(p) ? ' kg' : ''); }
+// "5 kg" for kilo products, "5 pkt" for products sold as packs (Titu, 12 Dec: some are sold as packs)
+export function qtyWithUnit(p, qty, qtyText) { return qtyText(qty) + (isKg(p) ? ' kg' : p ? ' pkt' : ''); }

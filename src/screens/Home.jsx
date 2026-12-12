@@ -318,7 +318,6 @@ export default function Home({ active, goTo, profile }) {
     [d.open_problems, 'problemsN', 'manageTab'],
     [d.credit_due && d.credit_due.over_limit, 'overLimitN', 'creditTab'],
     [d.low_stock, 'lowStockN', 'stockTab'],
-    [d.salesmen_out, 'salesmenOutN', null],
   ].filter(([n]) => Number(n) > 0);
   const share = (n) => (Number(s.total) > 0 ? Math.round((Number(n) / Number(s.total)) * 100) : 0);
 

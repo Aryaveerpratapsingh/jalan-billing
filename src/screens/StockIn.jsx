@@ -55,7 +55,7 @@ function CorrectSheet({ item, onClose, onDone }) {
 // Quantity box: says "kg" for kilo products (the shop counts everything in kg)
 function QtyBoxes({ product, kg, onKg, placeholder }) {
   return (
-    <label className="qb">{isKg(product) ? 'Kg' : placeholder}
+    <label className="qb">{placeholder}{product ? (isKg(product) ? ' (kg)' : ' (packs)') : ''}
       <input inputMode="decimal" placeholder={isKg(product) ? '0 kg' : '0'} value={kg} required aria-label={placeholder}
              onChange={(e) => onKg(e.target.value.replace(/[^0-9.]/g, ''))} />
     </label>
@@ -78,6 +78,8 @@ export default function StockIn({ active, profile }) {
   const [fixing, setFixing] = useState(null);
   const [fixMsg, setFixMsg] = useState('');
   const canFix = can(profile, 'stock_adjust');
+  const [lowLevel, setLowLevel] = useState(10);
+  useEffect(() => { api.getSettings().then((x) => { if (x && x.low_stock_level != null) setLowLevel(Number(x.low_stock_level)); }).catch(() => {}); }, []);
 
   async function load() {
     try { setStock(await api.getStock()); } catch (e) { setError(errorText(e)); }
@@ -117,7 +119,8 @@ export default function StockIn({ active, profile }) {
   if (!stock) return <div className="panel muted">{error || t('loading')}</div>;
 
   return (
-    <div>
+    <div className="stock-screen">
+      <div className="stock-forms">
       {can(profile, 'stock_in') && <form className="panel" onSubmit={submit}>
         <label>
           {t('product')}
@@ -128,7 +131,6 @@ export default function StockIn({ active, profile }) {
             ))}
           </select>
         </label>
-        <div className="field-label">{t('quantityReceived')}</div>
         <QtyBoxes product={stock.find((x) => x.product_id === Number(productId))} kg={qty} onKg={setQty} placeholder={t('quantityReceived')} />
         <label>
           {t('note')}
@@ -141,16 +143,19 @@ export default function StockIn({ active, profile }) {
 
       {can(profile, 'damage') && <form className="panel" onSubmit={damage}>
         <div className="label">⚠️ {t('damagedPacks')}</div>
-        <select value={dPid} onChange={(e) => setDPid(e.target.value)}>
-          <option value="">{t('selectProduct')}</option>
-          {stock.map((x) => <option key={x.product_id} value={x.product_id}>{x.name} {x.pack_size}</option>)}
-        </select>
+        <label>{t('product')}
+          <select value={dPid} onChange={(e) => setDPid(e.target.value)}>
+            <option value="">{t('selectProduct')}</option>
+            {stock.map((x) => <option key={x.product_id} value={x.product_id}>{x.name} {x.pack_size}</option>)}
+          </select>
+        </label>
         <QtyBoxes product={stock.find((x) => x.product_id === Number(dPid))} kg={dQty} onKg={setDQty} placeholder={t('qty')} />
         <input placeholder={t('reason')} value={dReason} onChange={(e) => setDReason(e.target.value)} aria-label={t('reason')} />
         {dErr && <p className="error">{dErr}</p>}
         {dMsg && <div className="success">✔ {dMsg}</div>}
         <button className="btn danger" disabled={busy || !dPid || !(Number(dQty) > 0) || !dReason.trim()}>{t('recordDamage')}</button>
       </form>}
+      </div>
 
       <section className="panel">
         <div className="label">{t('currentStock')}</div>
@@ -161,7 +166,7 @@ export default function StockIn({ active, profile }) {
             {stock.map((s) => (
               <tr key={s.product_id}>
                 <td>{s.name} {s.pack_size}</td>
-                <td className={'num' + (Number(s.qty) <= 0 ? ' low' : '')}>{qtyWithUnit(s, s.qty, qtyText)}
+                <td className={'num stock-q' + (Number(s.qty) <= 0 ? ' low' : Number(s.qty) <= lowLevel ? ' warn' : '')}>{qtyWithUnit(s, s.qty, qtyText)}
                   {canFix && <button className="btn small ghost stock-fix" aria-label={'Correct stock of ' + s.name + ' ' + s.pack_size}
                                      onClick={() => { setFixMsg(''); setFixing(s); }}>✎</button>}</td>
               </tr>

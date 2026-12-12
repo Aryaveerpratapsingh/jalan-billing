@@ -63,7 +63,7 @@ async def main():
         await pg.locator('button.btn.primary.big:visible').first.click(); await pg.wait_for_timeout(700)
         await tab('New bill')
         pt = await pg.locator('.pack[aria-label="Zero Atta 1 kg"]').inner_text()
-        check('After stock in it is available again (Stock: 10)', 'Stock' in pt and '10' in pt and 'Out of stock' not in pt, pt)
+        check('After stock in it is available again (Stock: 10)', '10 pkt' in pt and 'Out of stock' not in pt, pt)
         check('No page errors', not errors, errors[:3])
         await b.close()
     print(f'\n{sum(R)}/{len(R)} passed')

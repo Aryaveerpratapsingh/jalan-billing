@@ -42,7 +42,7 @@ import Help from './screens/Help.jsx';
 // Each tab and the permission(s) that show it.
 // POS (counter machine): billing work only. Admin (phones): home, bills, reports, control.
 const POS_TABS = [
-  ['newBill', ['bill_new']], ['billsTab', ['bills_view']], ['creditTab', ['credit']], ['salesmanTab', ['salesman']],
+  ['newBill', ['bill_new']], ['billsTab', ['bills_view']], ['creditTab', ['credit']],
   ['stockTab', ['stock_in', 'damage']], ['expensesTab', ['expenses']], ['closeDay', ['close_day']],
 ];
 const ADMIN_TABS = [
@@ -325,7 +325,7 @@ export default function App() {
 
   if (IS_ADMIN) {
     const first = profile.full_name ? firstName(profile.full_name) : '';
-    const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
+    const today = new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
     return (
       <div className="app app-admin">
         {banner}

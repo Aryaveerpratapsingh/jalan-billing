@@ -110,19 +110,8 @@ async def main():
         st = await pg.locator('.stmt').inner_text()
         check('credit: payment recorded in statement, ageing shown', 'Payment / भुगतान · Cash / नकद' in st and 'Over 90 days' in await pg.locator('.summary:visible').inner_text(), st[:300])
 
-        # salesman
-        await tab('Salesman / सेल्समैन')
-        await pg.locator('select:visible').first.select_option(label='Raju (DUMMY)')
-        await pg.locator('.load-cell', has_text='Chana Besan').filter(has_text='1 kg').locator('input').fill('10')
-        await btn('Give goods').click()
-        await pg.wait_for_selector('text=Evening hisab')
-        await pg.locator('table:visible input.qty').first.fill('2')
-        exp = await pg.locator('.sum-row:visible', has_text='Should bring').inner_text()
-        await pg.get_by_label('Cash / नकद').fill('900')
-        await btn('Settle hisab').click()
-        await pg.wait_for_selector('.success:visible')
-        msg = await pg.locator('.success:visible').inner_text()
-        check('salesman: 10 out, 2 back -> should bring 960, cash 900 -> short 60', '960.00' in exp and '-60.00' in msg and 'Short' in msg, (exp, msg))
+        # salesman section removed (Titu, 12 Dec)
+        check('no Salesman tab on the counter', await pg.locator('.tab', has_text='Salesman').count() == 0)
 
         # damage
         await tab('Stock / स्टॉक')
@@ -136,7 +125,7 @@ async def main():
         # close day breakdown
         await tab('Close Day')
         cd = await pg.locator('.panel:visible').first.inner_text()
-        check('close day counts udhaar cash + salesman cash', '₹500.00' in cd and '₹900.00' in cd, cd[:400])
+        check('close day counts udhaar cash, no salesman line', '₹500.00' in cd and 'salesm' not in cd.lower(), cd[:400])
 
         # owner
         await btn('Log out').click()
@@ -145,7 +134,7 @@ async def main():
         await pg.wait_for_selector('.alert-group')
         al = await pg.locator('.alert-group').all_inner_texts()
         joined = ' '.join(al)
-        check('alerts: late-sent bill, damage, salesman short, low stock, over 90 days', all(x in joined for x in ['Bill sent late', 'Damaged packs', 'Salesman hisab short', 'Low stock', 'over 90 days']), joined[:500])
+        check('alerts: late-sent bill, damage, low stock, over 90 days', all(x in joined for x in ['Bill sent late', 'Damaged packs', 'Low stock', 'over 90 days']), joined[:500])
         await btn('Products & rates').click()
         await pg.wait_for_selector('.prod-card')
         await pg.locator('.prod-card', has_text='Maida').filter(has_text='500 g').first.click()

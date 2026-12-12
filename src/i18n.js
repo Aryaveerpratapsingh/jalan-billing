@@ -49,6 +49,7 @@ const T = {
   overBill: ['Discount cannot be more than the bill', 'छूट बिल से अधिक नहीं हो सकती'],
   items: ['Items', 'आइटम'],
   stock: ['Stock', 'स्टॉक'],
+  selectSalesman: ['Select salesman', 'सेल्समैन चुनें'],
   noRate: ['No rate', 'दर नहीं'],
   remove: ['Remove', 'हटाएँ'],
   clear: ['Clear', 'साफ़ करें'],

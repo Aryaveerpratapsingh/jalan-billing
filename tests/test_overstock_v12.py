@@ -24,7 +24,7 @@ async def main():
         await line.locator('.qty').fill('11'); await pg.wait_for_timeout(300)
         save = pg.locator('button:visible', has_text='Save Bill').first
         body = await pg.locator('body').inner_text()
-        check('Staff: 11 with 8 in stock shows a warning but Save is ON', not await save.is_disabled() and 'Only 8 of Lal Ghora Special Sattu 500 g in stock' in body and 'stock will go minus' in body, body[-300:])
+        check('Staff: 11 with 8 in stock shows a warning but Save is ON', not await save.is_disabled() and 'Only 8 pkt of Lal Ghora Special Sattu 500 g in stock' in body and 'stock will go minus' in body, body[-300:])
         await save.click(); await pg.wait_for_timeout(900)
         body = await pg.locator('body').inner_text()
         check('Staff: the bill actually saves', 'JFM/' in body, body[:300])

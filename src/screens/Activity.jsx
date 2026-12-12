@@ -9,7 +9,7 @@ export const GROUPS = [
   ['all', 'All', null],
   ['bills', 'Bills', ['BILL', 'CANCEL', 'RETURN']],
   ['stock', 'Stock', ['STOCK_IN', 'DAMAGE', 'CORRECTION']],
-  ['money', 'Cash & hisab', ['PAYMENT', 'EXPENSE', 'EXPENSE_CANCEL', 'DAY_CLOSE', 'HISAB']],
+  ['money', 'Cash & day close', ['PAYMENT', 'EXPENSE', 'EXPENSE_CANCEL', 'DAY_CLOSE', 'HISAB']],
   ['changes', 'Rates & settings', ['RATE', 'PRODUCT', 'ACCOUNT']],
   ['app', 'Logins & problems', ['CHECKIN', 'PROBLEM']],
 ];

@@ -169,6 +169,19 @@ export default function NewBill({ active, profile }) {
   const gstOf = (pid) => { const p = prod(pid); return p && p.gst_on !== false && p.gst_rate != null ? Number(p.gst_rate) : 0; };
   const calc = computeBill(paid.map((l) => ({ amount: l.amount, gst_rate: gstOf(l.product_id) })), discount, mode, roundOn);
   const total = calc.total;
+  // Laptop: when the total / Save Bill box is scrolled out of sight, a small bar at the bottom shows the
+  // total and jumps to it, so the cashier never hunts for the Save button (12 Dec polish)
+  const [payVisible, setPayVisible] = useState(true);
+  const payObs = useRef(null);
+  const payRef = useRef(null);
+  const setPayEl = (el) => {
+    if (payObs.current) { payObs.current.disconnect(); payObs.current = null; }
+    payRef.current = el;
+    if (el && typeof IntersectionObserver !== 'undefined') {
+      payObs.current = new IntersectionObserver(([e]) => setPayVisible(e.isIntersecting), { threshold: 0.35 });
+      payObs.current.observe(el);
+    }
+  };
   const halfGst = round2(calc.gst / 2);
   const maxPct = Number(cat ? cat.maxStaffDiscountPct || 0 : 0);
   const staffMax = round2(subtotal * maxPct / 100);
@@ -485,7 +498,7 @@ export default function NewBill({ active, profile }) {
                       {n > 0 && <span className="pack-badge">×{qtyText(n)}</span>}
                       <span className="pack-size">{p.pack_size}</span>
                       <span className="pack-rate">{r != null ? money(r) + (isKg(p) ? '/kg' : '') : t('noRate')}</span>
-                      <span className={'pack-stock' + (s <= 0 ? ' low' : '')}>{s <= 0 ? t('outOfStock') : `${t('stock')}: ${qtyWithUnit(p, s, qtyText)}`}</span>
+                      <span className={'pack-stock' + (s <= 0 ? ' low' : '')}>{s <= 0 ? t('outOfStock') : `📦 ${qtyWithUnit(p, s, qtyText)}`}</span>
                     </button>
                   );
                 })}
@@ -580,7 +593,7 @@ export default function NewBill({ active, profile }) {
       })()}
 
       {/* 4. Discount + payment + total + save */}
-      <section className="panel paybar">
+      <section className="panel paybar" ref={setPayEl}>
         <div className="sum-row"><span>{t('subtotal')}</span><span className="num">{money(subtotal)}</span></div>
         <div className="disc-row">
           <span>{t('discount')}</span>
@@ -646,6 +659,11 @@ export default function NewBill({ active, profile }) {
           </button>
         </div>
       </section>
+      {lines.length > 0 && !payVisible && (
+        <button type="button" className="pay-mini no-print" aria-label={t("total") + " " + money(total)} onClick={() => payRef.current && payRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' })}>
+          <span>{lines.length} {t('items')}</span><b>{money(total)}</b><span className="pay-mini-go">{t('saveBill')} ↓</span>
+        </button>
+      )}
     </div>
   );
 }

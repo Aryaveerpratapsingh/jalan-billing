@@ -1082,3 +1082,29 @@ tr.tap { cursor: pointer; } .linkish { color: var(--accent); font-weight: 700; }
 .act-groups { margin-top: 4px; }
 .act-day { font-size: 12.5px; font-weight: 800; color: var(--muted); margin: 12px 0 4px; text-transform: none; }
 .act-day:first-child { margin-top: 0; }
+
+/* v15.1 polish */
+.stock-q { white-space: nowrap; }
+.stock-q.warn { color: var(--amber, #b45309); font-weight: 700; }
+@media (min-width: 900px) {
+  .stock-forms { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  .stock-forms > .panel { margin-bottom: 0; }
+  .stock-screen > .panel { margin-top: 14px; }
+}
+.fam-chips { flex-wrap: wrap; overflow: visible; }
+.auth-card .link-btn, .auth-link { min-height: 36px; }
+.stock-screen .qb { font-weight: 400; color: var(--muted); margin-bottom: 12px; }
+/* Phone app: owners mostly check stock, so the stock list comes first and the entry forms after it */
+@media (max-width: 899px) {
+  .app-admin .stock-screen { display: flex; flex-direction: column; }
+  .app-admin .stock-screen > .panel { order: -1; }
+}
+/* Floating total bar shown while the Save Bill box is off screen */
+.pay-mini { position: fixed; z-index: 40; left: 50%; transform: translateX(-50%); bottom: 14px; display: flex; align-items: center; gap: 16px;
+  background: var(--navy); color: #fff; border: 0; border-radius: 999px; padding: 12px 22px; font-size: 16px; cursor: pointer;
+  box-shadow: 0 10px 30px rgba(20, 24, 60, .35); animation: payMiniIn .2s ease-out; }
+.pay-mini b { font-size: 20px; }
+.pay-mini-go { background: rgba(255,255,255,.16); border-radius: 999px; padding: 4px 12px; font-weight: 700; }
+@keyframes payMiniIn { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+/* POS laptop: totals sit right under the items (no big empty gap) */
+@media (min-width: 900px) { .bill { grid-template-rows: auto auto 1fr; } }

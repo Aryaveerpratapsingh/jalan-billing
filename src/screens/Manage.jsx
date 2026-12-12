@@ -32,7 +32,7 @@ const MENU = {
   settingsTab: ['sliders', 'Discount limit, alerts, UPI, shop code'],
   backupTab: ['save', 'Download bills, payments and returns'],
 };
-const GROUPS = [['People & access', ['usersTab', 'devicesTab']], ['Selling', ['productsRates', 'schemes', 'customers', 'salesmen']],
+const GROUPS = [['People & access', ['usersTab', 'devicesTab']], ['Selling', ['productsRates', 'schemes', 'customers']],
   ['Shop', ['alertsTab', 'settingsTab', 'backupTab']]];
 
 function AdminManage({ active, profile, mine }) {

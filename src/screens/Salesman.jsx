@@ -82,7 +82,7 @@ export default function Salesman({ active }) {
       <section className="panel">
         <label>{t('chooseSalesman')}
           <select value={sid} onChange={(e) => { setSid(e.target.value); setMsg(''); setRetQty({}); setLoadQty({}); }}>
-            <option value="">—</option>
+            <option value="">{salesmen.length ? t('selectSalesman') : t('noSalesmen')}</option>
             {salesmen.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </label>

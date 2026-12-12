@@ -25,7 +25,7 @@ async def main():
         sel = pg.locator('form.panel select').first
         val = await sel.evaluate("s => [...s.options].find(o => o.text.includes('Dhokla Besan')).value"); await sel.select_option(value=val)
         box = pg.locator('form.panel .qb').first
-        check('Stock box is in Kg (no packets)', (await box.inner_text()).startswith('Kg') and await pg.locator('input[aria-label="packets"]').count() == 0)
+        check('Stock box is in Kg (no packets)', '(kg)' in (await box.inner_text()) and await pg.locator('input[aria-label="packets"]').count() == 0)
         await box.locator('input').fill('10')
         await pg.locator('button.btn.primary.big:visible').first.click(); await pg.wait_for_timeout(700)
         body = await pg.locator('body').inner_text()

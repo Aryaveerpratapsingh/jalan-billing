@@ -2,9 +2,9 @@ import { ENGLISH_ONLY } from './appmode.js';
 // Who may do what. The database checks every action itself; this file only
 // decides which tabs and buttons to SHOW, so people don't see things they can't use.
 export const PERM_GROUPS = [
-  ['permGroupCounter', ['bill_new', 'bills_view', 'stock_in', 'damage', 'credit', 'salesman', 'close_day', 'expenses']],
+  ['permGroupCounter', ['bill_new', 'bills_view', 'stock_in', 'damage', 'credit', 'close_day', 'expenses']],
   ['permGroupPowers', ['discount_over', 'credit_over', 'cancel_bill', 'returns', 'cancel_payment', 'reopen_day', 'stock_adjust']],
-  ['permGroupManage', ['reports', 'alerts', 'rates', 'customers', 'schemes', 'salesmen_manage', 'settings', 'backup', 'users', 'devices']],
+  ['permGroupManage', ['reports', 'alerts', 'rates', 'customers', 'schemes', 'settings', 'backup', 'users', 'devices']],
 ];
 export const ALL_PERMS = PERM_GROUPS.flatMap(([, keys]) => keys);
 

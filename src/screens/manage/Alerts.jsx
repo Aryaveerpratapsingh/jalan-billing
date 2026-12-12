@@ -4,7 +4,7 @@ import { t, errorText } from '../../i18n.js';
 import { money, dateIST, timeIST } from '../../util.js';
 import { typeLabel } from '../../types.js';
 
-const ORDER = ['PROBLEM_REPORT', 'CASH_SHORT', 'SALESMAN_SHORT', 'CREDIT_OVER_LIMIT', 'OVERDUE_90', 'CANCELLED_BILL', 'BIG_DISCOUNT',
+const ORDER = ['PROBLEM_REPORT', 'CASH_SHORT', 'CREDIT_OVER_LIMIT', 'OVERDUE_90', 'CANCELLED_BILL', 'BIG_DISCOUNT',
   'RETURN', 'DAMAGE', 'LATE_SYNC', 'PENDING_CUSTOMER', 'LOW_STOCK'];
 
 // Everything the owner should look at, in one list
