@@ -276,6 +276,7 @@ const T = {
   cashRefunds: ['Cash refunds', 'नकद वापसी'],
   // v14: cash expenses (money taken out of the galla)
   expensesTab: ['Expenses', 'खर्चा'],
+  activityTab: ['Activity', 'गतिविधि'],
   cashExpenses: ['Cash expenses', 'नकद खर्चे'],
   expenseFor: ['What was the money for?', 'पैसा किस लिए दिया?'],
   exp_SALARY: ['Salary / advance', 'तनख्वाह / एडवांस'],

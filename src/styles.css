@@ -1070,3 +1070,15 @@ tr.tap { cursor: pointer; } .linkish { color: var(--accent); font-weight: 700; }
 .hexp-row b { font-variant-numeric: tabular-nums; }
 .hexp-cats { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
 .hexp-total { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* v15: stock correction + Activity tab */
+.stock-fix { margin-left: 8px; padding: 2px 9px; min-height: 30px; }
+.correct-now { font-size: 15px; margin-bottom: 8px; }
+.correct-qty { font-size: 22px; font-weight: 800; }
+.correct-diff { font-weight: 800; margin: 4px 0 10px; }
+.correct-diff.neg { color: var(--red, #c0392b); } .correct-diff.pos { color: var(--green, #1f8a4c); }
+.correct-reasons { margin-bottom: 10px; }
+.act-filters label { display: block; margin-bottom: 8px; }
+.act-groups { margin-top: 4px; }
+.act-day { font-size: 12.5px; font-weight: 800; color: var(--muted); margin: 12px 0 4px; text-transform: none; }
+.act-day:first-child { margin-top: 0; }

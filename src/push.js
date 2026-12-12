@@ -9,6 +9,7 @@ export const KINDS = [
   ['cancel', 'Bill cancelled', 'Who cancelled which bill, and why'],
   ['discount', 'Big discount', 'Discounts above the alert % in Settings'],
   ['stock', 'Low / out of stock', 'When a product runs low or runs out'],
+  ['correction', 'Stock corrected', 'When the owner or CMA changes a stock figure, with the reason'],
   ['unclosed', 'Day not closed', 'At 9:30 pm if bills were made but the day is not closed'],
   ['problem', 'Problem reported', 'When anyone reports a problem or the app hits an error'],
   ['account', 'New account waiting', 'When someone signs up and needs approval'],

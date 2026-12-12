@@ -10,6 +10,8 @@ export const KIND = {
   BILL: ['Bill', 'k-bill'], CANCEL: ['Cancelled', 'k-bad'], PAYMENT: ['Payment', 'k-good'], RETURN: ['Return', 'k-warn'],
   DAMAGE: ['Damage', 'k-bad'], STOCK_IN: ['Stock in', 'k-info'], HISAB: ['Hisab', 'k-info'], DAY_CLOSE: ['Day close', 'k-info'],
   ACCOUNT: ['Account', 'k-muted'], PROBLEM: ['Problem', 'k-warn'],
+  CORRECTION: ['Stock corrected', 'k-warn'], EXPENSE: ['Expense', 'k-warn'], EXPENSE_CANCEL: ['Expense cancelled', 'k-muted'],
+  RATE: ['Rate set', 'k-info'], PRODUCT: ['Product changed', 'k-muted'], CHECKIN: ['Opened app', 'k-good'],
 };
 const when = (at) => {
   const d = new Date(at); const mins = Math.round((Date.now() - d) / 60000);
@@ -18,7 +20,11 @@ const when = (at) => {
   if (mins < 24 * 60 && d.toDateString() === new Date().toDateString()) return d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
   return d.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 };
-const NO_RUPEE = new Set(['STOCK_IN', 'DAMAGE']);
+const NO_RUPEE = new Set(['STOCK_IN', 'DAMAGE', 'CORRECTION']);
+const qtyTxt = (x) => {
+  const n = Number(x.amount); const signed = x.kind === 'CORRECTION' ? (n > 0 ? '+' : '') + n.toLocaleString('en-IN') : '×' + Math.abs(n).toLocaleString('en-IN');
+  return x.unit === 'kg' ? signed.replace('×', '') + ' kg' : signed;
+};
 
 export function ActivityRow({ x }) {
   const [label, cls] = KIND[x.kind] || [x.kind, 'k-muted'];
@@ -31,7 +37,7 @@ export function ActivityRow({ x }) {
         <span className="act-detail">{x.detail}{x.actor ? ' · ' + x.actor : ''}</span>
       </span>
       <span className="act-right">
-        {x.amount != null && <b className={x.kind === 'CANCEL' ? 'strike' : ''}>{NO_RUPEE.has(x.kind) ? '×' + Number(x.amount) : money(x.amount)}</b>}
+        {x.amount != null && <b className={x.kind === 'CANCEL' ? 'strike' : ''}>{NO_RUPEE.has(x.kind) ? qtyTxt(x) : money(x.amount)}</b>}
         <span className="act-when">{when(x.at)}</span>
       </span>
     </button>

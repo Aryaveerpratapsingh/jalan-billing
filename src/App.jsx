@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '@api';
 import { t } from './i18n.js';
 import { LOGO } from './brand.js';
@@ -24,7 +24,7 @@ import { setReporter, autoReport } from './autoreport.js';
 import { openBill, openCustomer } from './open.js';
 import BillSheet from './screens/sheets/BillSheet.jsx';
 import CustomerSheet from './screens/sheets/CustomerSheet.jsx';
-import { haptic } from './feel.jsx';
+import { haptic, usePullToRefresh } from './feel.jsx';
 import { startBackHandling } from './back.js';
 import Account from './screens/Account.jsx';
 import { can, canAny, withPermissions, roleLabel, MANAGE_SECTIONS } from './perms.js';
@@ -35,6 +35,7 @@ import Salesman from './screens/Salesman.jsx';
 import StockIn from './screens/StockIn.jsx';
 import CloseDay from './screens/CloseDay.jsx';
 import Expenses from './screens/Expenses.jsx';
+import Activity from './screens/Activity.jsx';
 import Manage from './screens/Manage.jsx';
 import Help from './screens/Help.jsx';
 
@@ -46,15 +47,15 @@ const POS_TABS = [
 ];
 const ADMIN_TABS = [
   ['homeTab', ['reports', 'alerts']], ['billsTab', ['bills_view']], ['reportsTab', ['reports']], ['creditTab', ['credit']],
-  ['stockTab', ['stock_in', 'damage', 'rates']], ['manageTab', Object.values(MANAGE_SECTIONS)],
+  ['stockTab', ['stock_in', 'damage', 'rates']], ['activityTab', ['reports', 'alerts']], ['manageTab', Object.values(MANAGE_SECTIONS)],
 ];
 const ALL_TABS = [ADMIN_TABS[0], ...POS_TABS, ...ADMIN_TABS.slice(1).filter(([k]) => !POS_TABS.some(([p]) => p === k))];
 const TAB_PERMS = IS_ALL ? ALL_TABS : IS_POS ? POS_TABS : ADMIN_TABS;
 const DEVICE_OK = 'jalan.posDeviceOk';
 const firstName = (n) => String(n || '').split(/[\s(]/)[0];
-const NAV_ICON = { homeTab: 'home', billsTab: 'bills', reportsTab: 'reports', creditTab: 'credit', stockTab: 'stock', manageTab: 'manage' };
+const NAV_ICON = { homeTab: 'home', billsTab: 'bills', reportsTab: 'reports', creditTab: 'credit', stockTab: 'stock', activityTab: 'pulse', manageTab: 'manage' };
 const greeting = () => { const h = Number(new Date().toLocaleString('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' })); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
-const TAB_ICON = { homeTab: '🏠', newBill: '🧾', billsTab: '📋', reportsTab: '📊', creditTab: '💳', salesmanTab: '🛵', stockTab: '📦', expensesTab: '💸', closeDay: '🔒', manageTab: '⚙️' };
+const TAB_ICON = { homeTab: '🏠', newBill: '🧾', billsTab: '📋', reportsTab: '📊', creditTab: '💳', salesmanTab: '🛵', stockTab: '📦', expensesTab: '💸', activityTab: '📜', closeDay: '🔒', manageTab: '⚙️' };
 
 // If a screen crashes, show a friendly message instead of a blank page
 class ErrorBoundary extends React.Component {
@@ -175,6 +176,9 @@ export default function App() {
   }, []);
   useEffect(() => (api.isDemo ? undefined : watchForUpdates(() => setUpdateReady(true))), []);
   const [tab, setTab] = useState(TAB_PERMS[0][0]);
+  // pull down to refresh on every phone screen: reloads just the screen you are on (Home has its own)
+  const [tabKeys, setTabKeys] = useState({});
+  const pullRefresh = useCallback(async () => { setTabKeys((k) => ({ ...k, [tab]: (k[tab] || 0) + 1 })); await new Promise((r) => setTimeout(r, 500)); }, [tab]);
   const tabRef = useRef(tab);
   useEffect(() => { tabRef.current = tab; }, [tab]);
   // POS: is this counter machine approved? (remembered, so a short internet cut doesn't block the screen)
@@ -292,6 +296,8 @@ export default function App() {
     </button>
   );
   const authActions = <>{installBtn}{themeBtn}</>;
+  const ptr = usePullToRefresh(pullRefresh, IS_ADMIN && !!profile && tab !== 'homeTab' && !locked && opened.length === 0
+    && !profileOpen && !searchOpen && !notifOpen && !accountOpen && !helpOpen && !lockOpen);
   if (session === undefined) return <Splash />;
   if (recovery && session) {
     return <>{banner}<Login actions={authActions} recovery onRecoveryDone={() => setRecovery(false)} /></>;
@@ -314,7 +320,7 @@ export default function App() {
   const TABS = TAB_PERMS.filter(([, keys]) => canAny(profile, keys)).map(([k]) => k);
   const screens = {
     newBill: NewBill, billsTab: TodayBills, creditTab: Credit, salesmanTab: Salesman,
-    stockTab: StockIn, expensesTab: Expenses, closeDay: CloseDay, manageTab: Manage, homeTab: Home, reportsTab: Reports,
+    stockTab: StockIn, expensesTab: Expenses, activityTab: Activity, closeDay: CloseDay, manageTab: Manage, homeTab: Home, reportsTab: Reports,
   };
 
   if (IS_ADMIN) {
@@ -342,11 +348,12 @@ export default function App() {
           </div>
         </header>
         {TABS.length === 0 && <div className="panel muted">{t('notStaff')}</div>}
+        {ptr}
         <main className="content admin-content" key={refreshKey}>
           <ErrorBoundary onHelp={() => setHelpOpen(true)}>
             {TABS.map((k) => {
               const Screen = screens[k];
-              return <div key={k} hidden={tab !== k} className="screen"><Screen active={tab === k} profile={profile} goTo={setTab} /></div>;
+              return <div key={k} hidden={tab !== k} className="screen"><Screen key={tabKeys[k] || 0} active={tab === k} profile={profile} goTo={setTab} /></div>;
             })}
           </ErrorBoundary>
         </main>

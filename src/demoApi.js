@@ -117,7 +117,7 @@ const cleanName = (s) => (s || '').trim().replace(/\s+/g, ' ');
 const typeActive = (code) => { const x = db.types.find((y) => y.code === code); return !!(x && x.active); };
 const publishTypes = () => { const list = db.types.map((x) => ({ ...x })); setTypes(list); return list; };
 const dayClosed = (d) => !!db.closings[d || todayIST()];
-const stockMove = (product_id, qty, reason, note) => { db.stock[product_id] = round2((db.stock[product_id] || 0) + qty); db.moves.push({ product_id, qty, reason, note, at: new Date().toISOString() }); };
+const stockMove = (product_id, qty, reason, note) => { db.stock[product_id] = round2((db.stock[product_id] || 0) + qty); db.moves.push({ product_id, qty, reason, note, at: new Date().toISOString(), by: session ? session.user.id : null }); };
 
 export function setSimulatedOffline(v) { offline = !!v; }
 export function getSimulatedOffline() { return offline; }
@@ -608,6 +608,29 @@ export async function activityFeed(limit, before) {
   db.problems.forEach((x) => out.push({ at: x.created_at, kind: 'PROBLEM', title: String(x.message || '').slice(0, 80), detail: x.screen || '', amount: null, actor: x.reporter_name || '' }));
   return out.filter((x) => x.at && x.at < bef).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, Math.min(limit || 40, 200));
 }
+export async function activityPeople() {
+  await pause();
+  if (!(hasPerm('reports') || hasPerm('alerts'))) fail('Not allowed for your role: reports');
+  return db.users.filter((u) => !u.pending).map((u) => ({ id: u.id, name: u.full_name, username: u.username, role_name: (db.roles.find((r) => r.code === u.role) || {}).name || '' }));
+}
+export async function activityLog(limit, before, actorId, kinds) {
+  await pause();
+  if (!(hasPerm('reports') || hasPerm('alerts'))) fail('Not allowed for your role: reports');
+  const bef = before || new Date(Date.now() + 60000).toISOString();
+  const byName = (n) => (db.users.find((u) => u.full_name === n) || {}).id || null;
+  const pname = (id) => { const p = db.products.find((x) => x.id === id); return p ? p.name + ' ' + p.pack_size : '#' + id; };
+  const punit = (id) => (db.products.find((x) => x.id === id) || {}).unit || null;
+  const out = (await activityFeed(200)).filter((x) => !['STOCK_IN', 'DAMAGE'].includes(x.kind)).map((x) => ({ ...x, unit: null, actor_id: byName(x.actor) }));
+  db.moves.filter((m) => ['STOCK_IN', 'DAMAGE', 'ADJUSTMENT', 'OPENING'].includes(m.reason)).forEach((m) => out.push({
+    at: m.at, kind: m.reason === 'DAMAGE' ? 'DAMAGE' : m.reason === 'STOCK_IN' ? 'STOCK_IN' : 'CORRECTION', title: pname(m.product_id), detail: m.note || '',
+    amount: m.qty, unit: punit(m.product_id), actor: nameOfUser(m.by), actor_id: m.by || null, ref: null }));
+  db.expenses.forEach((e) => {
+    out.push({ at: e.created_at, kind: 'EXPENSE', title: ({ SALARY: 'Salary / advance', TEA: 'Tea, coffee & snacks', SUPPLIES: 'Shop supplies', TRANSPORT: 'Transport', REPAIR: 'Repairs' })[e.category] || 'Other', detail: [e.paid_to, e.note].filter(Boolean).join(' · '), amount: e.amount, unit: null, actor: e.created_by_name, actor_id: e.created_by, ref: null });
+    if (e.cancelled_at) out.push({ at: e.cancelled_at, kind: 'EXPENSE_CANCEL', title: 'Expense ₹' + e.amount + ' cancelled', detail: e.cancel_reason || '', amount: e.amount, unit: null, actor: e.created_by_name, actor_id: e.created_by, ref: null });
+  });
+  return out.filter((x) => x.at && x.at < bef && (!actorId || x.actor_id === actorId) && (!kinds || !kinds.length || kinds.includes(x.kind)))
+    .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, Math.min(limit || 50, 200));
+}
 export async function customerProfile(id) {
   await pause();
   if (!(hasPerm('reports') || hasPerm('customers') || hasPerm('credit'))) fail('Not allowed for your role: reports');
@@ -876,6 +899,22 @@ export async function recordDamage(productId, qty, reason) {
   if (!(Number(qty) > 0)) fail('Quantity must be more than 0');
   if (!reason || !reason.trim()) fail('A reason is required');
   stockMove(productId, -Number(qty), 'DAMAGE', reason.trim());
+}
+export const CORRECT_REASONS = ['WRONG_ENTRY', 'WEIGHT_ERROR', 'SHELF_COUNT', 'LOST', 'OTHER'];
+const CORRECT_LABEL = { WRONG_ENTRY: 'Wrong entry earlier', WEIGHT_ERROR: 'Weight error', SHELF_COUNT: 'Shelf count different', LOST: 'Spilled / lost', OTHER: 'Other' };
+export async function correctStock(productId, newQty, reason, note) {
+  await pause();
+  needPerm('stock_adjust');
+  if (!db.products.find((p) => p.id === productId)) fail('Product not found');
+  if (newQty == null || Number.isNaN(Number(newQty)) || Number(newQty) < 0) fail('Enter the correct stock (0 or more)');
+  if (!CORRECT_LABEL[reason]) fail('Pick why the stock is being corrected');
+  const nt = String(note || '').trim();
+  if (reason === 'OTHER' && !nt) fail('Write why the stock is being corrected');
+  const now = db.stock[productId] || 0;
+  const diff = Math.round((Number(newQty) - now) * 1000) / 1000;
+  if (diff === 0) fail('Stock is already ' + now);
+  stockMove(productId, diff, 'ADJUSTMENT', CORRECT_LABEL[reason] + (nt ? ' · ' + nt : '') + ` (was ${now}, now ${Number(newQty)})`);
+  return { product_id: productId, qty: diff, reason: 'ADJUSTMENT' };
 }
 export async function getStock() {
   await pause();

@@ -72,7 +72,7 @@ async def main():
         await login(pg, 'titu')
         await pg.wait_for_selector('.appbar')
         tb = [x.strip() for x in await pg.locator('.nav-item .nav-label').all_inner_texts()]
-        check('Admin: tabs are Home, Bills, Reports, Credit, Stock, Manage (no New Bill)', tb == ['Home', 'Bills', 'Reports', 'Credit', 'Stock', 'Manage'], tb)
+        check('Admin: tabs are Home, Bills, Reports, Credit, Stock, Activity, Manage (no New Bill)', tb == ['Home', 'Bills', 'Reports', 'Credit', 'Stock', 'Activity', 'Manage'], tb)
         await pg.wait_for_selector('.hero-card')
         home = await pg.locator('.home').inner_text()
         check('Home: today\'s sales, 30-day trend, needs-attention list', "Today's sales" in home and await pg.locator('svg.trend').count() == 1 and 'accounts waiting for approval' in home, home[:300])

@@ -34,7 +34,7 @@ export function usePullToRefresh(onRefresh, enabled = true) {
   const start = useRef(null);
   useEffect(() => {
     if (!enabled) return undefined;
-    const down = (e) => { start.current = window.scrollY <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null; };
+    const down = (e) => { start.current = window.scrollY <= 0 && e.touches.length === 1 && !document.querySelector('.sheet-back, .fpage') ? e.touches[0].clientY : null; };
     const move = (e) => {
       if (start.current == null || busy) return;
       const dy = e.touches[0].clientY - start.current;

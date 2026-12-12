@@ -90,6 +90,11 @@ export async function setDevice(id, status, name) { check(await sb.rpc('set_devi
 // Owner home + reports
 export async function dashboard(date) { return check(await sb.rpc('dashboard', { p_date: date || null })); }
 export async function insights(date) { return check(await sb.rpc('insights', { p_date: date || null })); }
+// v15: everything every login did, filter by person / kinds
+export async function activityLog(limit, before, actorId, kinds) {
+  return check(await sb.rpc('activity_log', { p_limit: limit || 50, p_before: before || null, p_actor: actorId || null, p_kinds: kinds && kinds.length ? kinds : null }));
+}
+export async function activityPeople() { return check(await sb.rpc('activity_people')); }
 export async function activityFeed(limit, before) { return check(await sb.rpc('activity_feed', { p_limit: limit || 40, p_before: before || null })); }
 export async function customerProfile(id) { return check(await sb.rpc('customer_profile', { p_id: id })); }
 export async function searchAll(q) { return check(await sb.rpc('search_all', { p_q: q })); }
@@ -310,6 +315,11 @@ export async function stockIn(productId, qty, note) {
 }
 export async function recordDamage(productId, qty, reason) {
   return check(await sb.rpc('record_damage', { p_product_id: productId, p_qty: qty, p_reason: reason }));
+}
+// owner / CMA: set the real stock; the database records the difference as a correction (v15)
+export const CORRECT_REASONS = ['WRONG_ENTRY', 'WEIGHT_ERROR', 'SHELF_COUNT', 'LOST', 'OTHER'];
+export async function correctStock(productId, newQty, reason, note) {
+  return check(await sb.rpc('correct_stock', { p_product_id: productId, p_new_qty: newQty, p_reason: reason, p_note: note || null }));
 }
 export async function getStock() {
   return check(await sb.from('stock_on_hand').select('product_id, name, pack_size, unit, qty').order('name').order('pack_size'));
